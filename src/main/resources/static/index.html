@@ -19,7 +19,14 @@
         <button type="button" class="chip icon" id="help-btn" aria-label="How to play">?</button>
       </nav>
     </div>
-    <p class="edition" id="edition"></p>
+    <div class="masthead-sub">
+      <p class="edition" id="edition"></p>
+      <div class="modes" role="tablist" aria-label="Game mode">
+        <button type="button" role="tab" data-mode="classic">Classic</button>
+        <button type="button" role="tab" data-mode="warmth">Warmth</button>
+        <button type="button" role="tab" data-mode="word">Word given</button>
+      </div>
+    </div>
   </header>
 
   <main>
@@ -78,6 +85,16 @@
       </ul>
       <p>Close forms count: <em>forcing</em> matches <em>force</em>. Fill in every blank, or guess the
         word itself at any time, to win.</p>
+      <h3>Modes</h3>
+      <dl class="mode-help">
+        <dt>Classic</dt><dd>As above.</dd>
+        <dt>Warmth</dt><dd>Wrong words also get a warmth rating: how closely related your word is to the
+          one in that blank. <span class="w warm-sample" style="--h:345">grab<sup>#8</sup></span> is hot,
+          <span class="w warm-sample" style="--h:240">hold<sup>#610</sup></span> is cool, and
+          <span class="w absent">box<sup>cold</sup></span> is unrelated. Your warmest try sits under each blank.</dd>
+        <dt>Word given</dt><dd>You're told the word. Just complete its definition.</dd>
+      </dl>
+      <p>Each mode has its own daily puzzle.</p>
       <p class="example"><span class="pos">verb</span> to <u>remove</u> the <u>skin</u> from a <u>fruit</u> → <strong>peel</strong></p>
       <button class="primary" value="close">Got it</button>
     </form>

@@ -6,14 +6,17 @@ const EMOJI = { CORRECT: "🟩", PRESENT: "🟨", ABSENT: "⬜", EMPTY: "▫️"
 
 const $ = (id) => document.getElementById(id);
 
-let puzzle = null;   // PuzzleView from the server (no answers)
-let mode = "daily";  // "daily" | "practice"
+const MODES = { classic: "Classic", warmth: "Warmth", word: "Word given" };
+
+let puzzle = null;      // PuzzleView from the server (no answers)
+let kind = "daily";     // "daily" | "practice"
+let gameMode = "classic";
 let state = null;    // persisted progress for this puzzle
 let freshSlots = new Set();
 
 // ---------- persistence ----------
 
-const storageKey = () => `defino:v1:${puzzle.id}`;
+const storageKey = () => `defino:v2:${gameMode}:${puzzle.id}`;
 
 function loadState() {
   try {
@@ -30,7 +33,8 @@ function saveState() {
 // ---------- api ----------
 
 async function api(path, body) {
-  const res = await fetch(`/api/puzzles${path}`, body === undefined ? {} : {
+  const url = `/api/puzzles${path}${path.includes("?") ? "&" : "?"}mode=${gameMode}`;
+  const res = await fetch(url, body === undefined ? {} : {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -52,6 +56,44 @@ function el(tag, className, text) {
   if (className) node.className = className;
   if (text !== undefined) node.textContent = text;
   return node;
+}
+
+// ---------- warmth ----------
+
+/** Hue from cool blue through purple to hot red, avoiding the green/yellow used for correct/present. */
+const warmHue = (warmth) => Math.round(215 + 145 * (warmth / 100));
+
+function warmChip(text, result, extraClass = "") {
+  const chip = el("span", `w ${extraClass}`.trim());
+  chip.append(text);
+  if (result.rank == null) {
+    chip.classList.add("absent");
+    chip.append(el("sup", null, "cold"));
+  } else {
+    chip.classList.add("warm");
+    chip.style.setProperty("--h", warmHue(result.warmth));
+    chip.append(el("sup", null, `#${result.rank}`));
+  }
+  return chip;
+}
+
+const isRated = (r) => r && r.status === "ABSENT" && r.warmth != null;
+
+/** The warmest wrong guess so far for each unsolved blank. */
+function warmestTries() {
+  const best = {};
+  state.history.filter((h) => h.kind === "definition").forEach((h) => {
+    Object.values(h.results).filter(isRated).forEach((r) => {
+      if (!best[r.slot] || r.warmth > best[r.slot].warmth) best[r.slot] = r;
+    });
+  });
+  return best;
+}
+
+function warmthEmoji(r) {
+  if (!isRated(r)) return EMOJI[r?.status ?? "EMPTY"];
+  if (r.rank == null) return "⬜";
+  return r.warmth >= 67 ? "🟥" : r.warmth >= 34 ? "🟧" : "🟦";
 }
 
 /** Appends tokens to `parent`, with sensible spacing around punctuation. */
@@ -77,6 +119,7 @@ function renderDefinition() {
   container.replaceChildren();
   const over = state.status !== "playing";
   const revealed = revealedAnswers();
+  const best = gameMode === "warmth" ? warmestTries() : {};
 
   appendTokens(container, puzzle.tokens, (token) => {
     if (token.slot == null) return el("span", "filler", token.text);
@@ -97,7 +140,13 @@ function renderDefinition() {
     input.addEventListener("keydown", onBlankKeydown);
     input.addEventListener("paste", onBlankPaste);
     sizeInput(input);
-    return input;
+    if (gameMode !== "warmth") return input;
+
+    // Warmth mode: show the warmest try so far under the blank.
+    const wrap = el("span", "blank-wrap");
+    const b = best[token.slot];
+    wrap.append(input, b ? warmChip(b.guess, b, "best") : el("span", "w best placeholder", "\u00a0"));
+    return wrap;
   });
   freshSlots = new Set();
 }
@@ -123,6 +172,7 @@ function renderHistory() {
         if (token.slot == null) return el("span", "filler", token.text);
         const r = entry.results[token.slot];
         if (!r || r.status === "EMPTY") return el("span", "w empty", "___");
+        if (isRated(r)) return warmChip(r.guess, r);
         return el("span", `w ${r.status.toLowerCase()}`, r.status === "CORRECT" ? r.answer : r.guess);
       });
     }
@@ -142,9 +192,14 @@ function renderResult() {
   $("result").hidden = !over;
   $("guess-actions").hidden = over;
   $("word-guess").hidden = over;
+  $("word-form").hidden = Boolean(puzzle.word);
 
   const headword = $("headword");
-  if (over && state.reveal) {
+  if (puzzle.word) {
+    headword.textContent = puzzle.word;
+    headword.classList.toggle("revealed", over);
+    headword.classList.toggle("given", !over);
+  } else if (over && state.reveal) {
     headword.textContent = state.reveal.word;
     headword.classList.add("revealed");
   } else {
@@ -158,6 +213,9 @@ function renderResult() {
   if (state.status === "won") {
     $("result-kicker").textContent = guesses <= 3 ? "Brilliant." : guesses <= 8 ? "Well defined." : "Got there.";
     $("result-stats").textContent = `Solved in ${guesses} ${guesses === 1 ? "guess" : "guesses"}.`;
+  } else if (puzzle.word) {
+    $("result-kicker").textContent = "Here's the full definition.";
+    $("result-stats").textContent = `You found ${found} of ${puzzle.slotCount} blanks in ${guesses} ${guesses === 1 ? "guess" : "guesses"}.`;
   } else {
     $("result-kicker").textContent = `The word was “${state.reveal.word}.”`;
     $("result-stats").textContent = `You found ${found} of ${puzzle.slotCount} blanks in ${guesses} ${guesses === 1 ? "guess" : "guesses"}.`;
@@ -166,10 +224,13 @@ function renderResult() {
 
 function render() {
   $("pos").textContent = puzzle.partOfSpeech;
-  $("edition").textContent = mode === "daily"
-    ? `No. ${puzzle.number} · ${new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" })}`
+  $("edition").textContent = kind === "daily"
+    ? `No. ${puzzle.number} · ${new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}`
     : "Practice puzzle";
-  $("daily-btn").hidden = mode === "daily";
+  $("daily-btn").hidden = kind === "daily";
+  document.querySelectorAll(".modes [data-mode]").forEach((b) => {
+    b.setAttribute("aria-selected", String(b.dataset.mode === gameMode));
+  });
   renderDefinition();
   renderHistory();
   renderWordMisses();
@@ -285,8 +346,11 @@ async function submitGuess(e) {
     saveState();
     render();
     if (state.status === "playing") {
-      if (newlySolved === 0) {
-        const present = res.results.some((r) => r.status === "PRESENT");
+      const present = res.results.some((r) => r.status === "PRESENT");
+      const warmest = res.results.filter((r) => isRated(r) && r.rank != null).sort((a, b) => b.warmth - a.warmth)[0];
+      if (gameMode === "warmth" && warmest) {
+        $("message").textContent = `Warmest this time: “${warmest.guess}” (#${warmest.rank} for its blank).`;
+      } else if (newlySolved === 0) {
         $("message").textContent = present ? "Close — a word you tried belongs in a different blank." : "No new words.";
       }
       focusFirstBlank();
@@ -335,12 +399,13 @@ async function giveUp() {
 }
 
 function shareText() {
-  const title = mode === "daily" ? `Defino #${puzzle.number}` : "Defino (practice)";
+  const name = gameMode === "classic" ? "Defino" : `Defino ${MODES[gameMode]}`;
+  const title = kind === "daily" ? `${name} #${puzzle.number}` : `${name} (practice)`;
   const n = state.history.length;
   const outcome = state.status === "won" ? `${n} ${n === 1 ? "guess" : "guesses"}` : "revealed";
   const rows = state.history.map((h) => {
     if (h.kind === "word") return h.correct ? "📖 guessed the word" : "📕";
-    return Array.from({ length: puzzle.slotCount }, (_, i) => EMOJI[h.results[i]?.status ?? "EMPTY"]).join("");
+    return Array.from({ length: puzzle.slotCount }, (_, i) => warmthEmoji(h.results[i])).join("");
   });
   return [`${title} · ${puzzle.partOfSpeech} · ${outcome}`, ...rows].join("\n");
 }
@@ -357,7 +422,7 @@ async function share() {
 async function goPractice() {
   try {
     const next = await api(`/random?exclude=${puzzle?.id ?? ""}`);
-    location.search = `?p=${next.id}`;
+    location.search = `?mode=${gameMode}&p=${next.id}`;
   } catch (err) {
     toast(err.message);
   }
@@ -372,13 +437,18 @@ async function init() {
   $("share-btn").addEventListener("click", share);
   $("next-btn").addEventListener("click", goPractice);
   $("practice-btn").addEventListener("click", goPractice);
-  $("daily-btn").addEventListener("click", () => { location.search = ""; });
+  $("daily-btn").addEventListener("click", () => { location.search = `?mode=${gameMode}`; });
+  document.querySelectorAll(".modes [data-mode]").forEach((b) => {
+    b.addEventListener("click", () => { location.search = `?mode=${b.dataset.mode}`; });
+  });
   $("help-btn").addEventListener("click", () => $("help").showModal());
 
-  const practiceId = new URLSearchParams(location.search).get("p");
+  const params = new URLSearchParams(location.search);
+  if (MODES[params.get("mode")]) gameMode = params.get("mode");
+  const practiceId = params.get("p");
   try {
     if (practiceId !== null) {
-      mode = "practice";
+      kind = "practice";
       puzzle = await api(`/${encodeURIComponent(practiceId)}`);
     } else {
       puzzle = await api(`/daily?date=${localDate()}`);

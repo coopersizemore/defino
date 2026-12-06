@@ -63,8 +63,37 @@ button, input { font: inherit; color: inherit; }
 
 nav { display: flex; gap: 6px; }
 
+.masthead-sub {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+
+.modes {
+  display: inline-flex;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  padding: 2px;
+  background: rgba(255, 255, 255, 0.35);
+}
+.modes button {
+  border: none;
+  background: none;
+  cursor: pointer;
+  font-family: var(--sans);
+  font-size: 13px;
+  padding: 3px 12px;
+  border-radius: 999px;
+  color: var(--ink-soft);
+}
+.modes button:hover { color: var(--ink); }
+.modes button[aria-selected="true"] { background: var(--ink); color: var(--paper); }
+
 .edition {
-  margin: 2px 0 0;
+  margin: 0;
   font-family: var(--sans);
   font-size: 12px;
   letter-spacing: 0.12em;
@@ -146,6 +175,10 @@ kbd {
   color: var(--ink-faint);
   letter-spacing: 0.05em;
 }
+.headword.given {
+  color: var(--ink);
+  letter-spacing: -0.01em;
+}
 .headword.revealed {
   color: var(--accent);
   letter-spacing: -0.01em;
@@ -205,6 +238,26 @@ kbd {
   padding: 0 2px;
 }
 .solved.fresh { animation: pop 0.45s ease-out; }
+
+.blank-wrap {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.6;
+  margin-bottom: 4px;
+}
+.blank-wrap .best {
+  font-family: var(--sans);
+  font-size: 12px;
+  line-height: 1.5;
+  margin-top: 3px;
+  white-space: nowrap;
+}
+.blank-wrap .best.placeholder { visibility: hidden; }
+
+.mode-help dt { font-weight: 600; margin-top: 8px; }
+.mode-help dd { margin: 2px 0 0 0; font-size: 16px; line-height: 1.9; }
+dialog h3 { font-family: var(--display); margin-bottom: 0; }
 
 .actions {
   margin-top: 22px;
@@ -318,6 +371,19 @@ kbd {
 .w.correct { background: var(--correct-bg); color: var(--correct); font-weight: 600; }
 .w.present { background: var(--present-bg); color: var(--present); font-weight: 600; }
 .w.absent { background: var(--absent-bg); color: var(--ink-soft); text-decoration: line-through; text-decoration-color: var(--ink-faint); }
+.w.warm, .warm-sample {
+  background: hsl(var(--h) 80% 88%);
+  color: hsl(var(--h) 60% 28%);
+  font-weight: 600;
+}
+.w sup {
+  font-family: var(--sans);
+  font-size: 0.62em;
+  font-weight: 500;
+  margin-left: 3px;
+  opacity: 0.85;
+  display: inline-block;
+}
 .w.empty { color: var(--ink-faint); padding: 0 2px; }
 
 /* ---------- dialog / toast ---------- */
