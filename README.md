@@ -1,55 +1,45 @@
 # Defino
 
-Guess the word from its definition.
+You know the word. Now define it.
 
-You see a dictionary entry with the headword hidden. You get the part of speech and the small
-connecting words of the definition (*the, of, to, by…*); every other word is a blank:
+Each puzzle gives you a word and its part of speech, plus the small connecting words of its
+dictionary definition (*the, of, to, by…*). Every other word is a blank:
 
-> **· · ·** *verb*
+> **rob** *verb*
 > 1. to \_\_\_ \_\_\_ \_\_\_ from \_\_\_ by \_\_\_
 
-Fill in the blanks with your guess at the definition. Each word comes back as:
+Type a definition in your own words. Every word you use is scored against every blank by how close
+it is in meaning (0–100, Semantle-style, using GloVe word vectors). Each blank shows the closest word
+you've tried so far, plus its rank among the answer's 1000 nearest words. A blank is solved when its
+closest word *is* the answer. Word order doesn't matter, and close forms count (*forcing* = *force*).
+Solve every blank to win.
 
-- **green**: right word in the right blank. It stays filled in.
-- **yellow**: the word is in the definition, but in a different blank.
-- **grey**: not in the definition.
+## Running locally
 
-Close forms count (*forcing* matches *force*). You win by filling every blank, or by guessing the
-word itself (here, *rob*).
-
-## Modes
-
-- **Classic**: as above.
-- **Warmth**: wrong words also get a warmth rating, i.e. how closely related your word is to the
-  word in that blank (#1 = closest; "cold" = unrelated). Your warmest try is shown under each blank.
-- **Word given**: you're told the word and only have to complete its definition.
-
-Each mode has its own daily puzzle, plus unlimited practice puzzles.
-
-### Warmth data
-
-Warmth ranks come from `src/main/resources/warmth.txt`: for every word used in a definition, up to
-1000 related words, most related first, fetched from the [Datamuse API](https://www.datamuse.com/api/).
-The game reads this file at startup and never calls Datamuse itself. After adding puzzles, run
-`python scripts/build_warmth.py` to fetch data for any new words (a test fails until you do).
-
-## Running
-
-Requires Java 21. The Maven wrapper downloads everything else.
+Requires Python 3.12+.
 
 ```sh
-./mvnw spring-boot:run     # then open http://localhost:8080
-./mvnw test
+python -m venv .venv
+.venv/Scripts/pip install -r requirements-dev.txt     # .venv/bin/pip on macOS/Linux
+.venv/Scripts/python -m uvicorn defino.app:app --reload --port 8080   # http://localhost:8080
+.venv/Scripts/python -m pytest
 ```
+
+## Deploying
+
+The app deploys to Vercel as-is. `public/` is served as static files, and `api/index.py` is a
+Python serverless function that handles `/api/*` (see `vercel.json`).
 
 ## Layout
 
-- `src/main/resources/puzzles.txt`: the puzzles, one `word | part of speech | definition` per line.
-- `game/FillerWords.java`: which words are shown rather than hidden.
-- `game/WordMatcher.java`: loose matching (case, simple plurals and tenses).
-- `game/WarmthIndex.java`: related-word ranks for Warmth mode.
-- `game/GameMode.java`: Classic / Warmth / Word given (`?mode=classic|warmth|word` on the API).
-- `api/PuzzleController.java`: REST API under `/api/puzzles` (`daily`, `random`, `{id}`, `{id}/guess`,
-  `{id}/word`, `{id}/reveal`). Answers are never sent to the client until the puzzle is solved or revealed.
-- `src/main/resources/static/`: the frontend (plain HTML/CSS/JS, no build step). Progress is saved
-  in `localStorage`.
+- `defino/data/puzzles.txt`: the puzzles, one `word | part of speech | definition` per line.
+- `defino/data/vectors.bin.gz`: GloVe 100d vectors for the 40,000 most common words, quantised to
+  int8 (about 3 MB). Rebuild with `python scripts/build_vectors.py glove-wiki-gigaword-100.gz`
+  ([source](https://github.com/RaRe-Technologies/gensim-data/releases), public domain). Run it again
+  after adding puzzles that use rare words; a test fails if any blank has no vector.
+- `defino/matching.py`: filler words and loose matching (case, simple plurals and tenses).
+- `defino/vectors.py`: similarity and nearest-word ranks (numpy).
+- `defino/game.py`: scoring a guess and choosing the daily puzzle.
+- `defino/app.py`: FastAPI routes under `/api/puzzles`: `daily`, `random`, `{id}`, `{id}/guess`,
+  `{id}/reveal`. The definition is never sent to the browser until it's solved or revealed.
+- `public/`: the frontend (plain HTML/CSS/JS, no build step). Progress is saved in `localStorage`.
