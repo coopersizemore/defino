@@ -1,4 +1,4 @@
-"""Builds src/main/resources/vectors.bin.gz, the word vectors used to score guesses.
+"""Builds defino/data/vectors.bin.gz, the word vectors used to score guesses.
 
 Input: GloVe vectors in word2vec text format (optionally gzipped), e.g.
 glove-wiki-gigaword-100.gz from https://github.com/RaRe-Technologies/gensim-data/releases
@@ -10,7 +10,7 @@ used in puzzles.txt, normalises each vector to unit length and quantises it to i
     python scripts/build_vectors.py path/to/glove-wiki-gigaword-100.gz [vocab_size]
 
 Output format (gzipped, big-endian): int magic 0x44454631, int count, int dim, then per
-word: Java writeUTF string, dim signed bytes.
+word: 2-byte length + UTF-8 string, dim signed bytes.
 """
 import gzip
 import math
@@ -20,8 +20,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-PUZZLES = ROOT / "src/main/resources/puzzles.txt"
-OUTPUT = ROOT / "src/main/resources/vectors.bin.gz"
+PUZZLES = ROOT / "defino/data/puzzles.txt"
+OUTPUT = ROOT / "defino/data/vectors.bin.gz"
 WORD = re.compile(r"^[a-z]+$")
 TOKEN = re.compile(r"[A-Za-z]+(?:'[A-Za-z]+)?")
 
