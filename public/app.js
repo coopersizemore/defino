@@ -1,25 +1,21 @@
 "use strict";
 
-const NO_SPACE_BEFORE = /^[,.;:!?)]/;
-const WORD_RE = /[A-Za-z]+(?:'[A-Za-z]+)?/g;
-
 const $ = (id) => document.getElementById(id);
 
-let puzzle = null;   // PuzzleView from the server (the definition's blanks are hidden)
+let puzzle = null;   // { id, number, word, partOfSpeech }
 let kind = "daily";  // "daily" | "practice"
 let state = null;    // persisted progress for this puzzle
-let freshSlots = new Set();
 
 // ---------- persistence ----------
 
-const storageKey = () => `defino:v3:${puzzle.id}`;
+const storageKey = () => `defino:v4:${puzzle.id}`;
 
 function loadState() {
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey()));
     if (saved && Array.isArray(saved.history)) return saved;
   } catch { /* fall through */ }
-  return { history: [], best: {}, solved: {}, status: "playing", definition: null };
+  return { history: [], status: "playing", definition: null };
 }
 
 function saveState() {
@@ -46,108 +42,69 @@ function localDate() {
 
 // ---------- helpers ----------
 
-function el(tag, className, text) {
+function el(tag, className, ...children) {
   const node = document.createElement(tag);
   if (className) node.className = className;
-  if (text !== undefined && text !== null) node.textContent = text;
+  node.append(...children.filter((c) => c !== null && c !== undefined));
   return node;
 }
 
-/** Similarity 0-99 -> hue from cool blue through purple to hot red. */
-function heatHue(similarity) {
-  const t = Math.min(1, Math.max(0, (similarity - 15) / 70));
-  return Math.round(215 + 145 * t);
-}
-
-function heatEmoji(slot) {
-  if (!slot || slot.closest == null) return "⬜";
-  if (slot.correct) return "🟩";
-  return slot.similarity >= 70 ? "🟥" : slot.similarity >= 50 ? "🟧" : slot.similarity >= 30 ? "🟦" : "⬜";
-}
-
 const guessCount = (n) => `${n} ${n === 1 ? "guess" : "guesses"}`;
+const posPlural = (pos) => ({ noun: "nouns", verb: "verbs", adjective: "adjectives", adverb: "adverbs" })[pos] || "words";
+
+/** Rank -> hue: cool blue when far off, through purple, to hot red when nearly there. */
+function rankHue(rank, outOf) {
+  const t = 1 - Math.log(rank) / Math.log(Math.max(outOf, 2));
+  return Math.round(215 + 145 * Math.min(1, Math.max(0, t)));
+}
+
+function rankEmoji(entry) {
+  if (entry.correct) return "✅";
+  if (entry.rank <= 3) return "🟥";
+  if (entry.rank <= 25) return "🟧";
+  if (entry.rank <= 250) return "🟪";
+  return "🟦";
+}
+
+function rankBadge(entry) {
+  const badge = el("span", "rank", `#${entry.rank.toLocaleString()}`);
+  badge.style.setProperty("--h", rankHue(entry.rank, entry.outOf));
+  return badge;
+}
 
 // ---------- rendering ----------
 
-/** The answer for every blank, available once the puzzle is over. */
-function revealedAnswers() {
-  if (!state.definition) return {};
-  const words = state.definition.match(/[A-Za-z]+(?:'[A-Za-z]+)?|[^A-Za-z\s]+/g) || [];
-  const answers = {};
-  puzzle.tokens.forEach((t, i) => { if (t.slot != null) answers[t.slot] = words[i]; });
-  return answers;
-}
+function renderFeedback() {
+  const box = $("feedback");
+  const last = state.history[state.history.length - 1];
+  box.replaceChildren();
+  box.hidden = !last || last.correct || state.status !== "playing";
+  if (box.hidden) return;
 
-function renderSlot(slot) {
-  const answer = state.solved[slot];
-  const best = state.best[slot];
-  const box = el("span", "slot");
-
-  if (answer) {
-    box.classList.add("solved");
-    if (freshSlots.has(slot)) box.classList.add("fresh");
-    box.append(el("span", "slot-word", answer), el("span", "slot-score", "✓"));
-  } else if (state.status !== "playing") {
-    box.classList.add("missed");
-    box.append(el("span", "slot-word", revealedAnswers()[slot] ?? "?"),
-      el("span", "slot-score", best ? `you: ${best.closest} ${best.similarity}` : "—"));
-  } else if (best) {
-    box.classList.add("heat");
-    if (freshSlots.has(slot)) box.classList.add("fresh");
-    box.style.setProperty("--h", heatHue(best.similarity));
-    box.append(el("span", "slot-word", best.closest),
-      el("span", "slot-score", best.rank ? `${best.similarity} · #${best.rank}` : String(best.similarity)));
-  } else {
-    box.classList.add("empty");
-    box.append(el("span", "slot-word", " "), el("span", "slot-score", " "));
+  const word = el("strong", "word", last.closest.word);
+  box.append(
+    el("p", "verdict", "Not quite: that definition is closest to the word ", word, "."),
+    el("p", "sense", el("em", null, last.closest.word), ` (${puzzle.partOfSpeech}): ${last.closest.definition}`),
+  );
+  const standing = el("p", "standing", el("strong", null, puzzle.word), " ranked ", rankBadge(last),
+    ` of ${last.outOf.toLocaleString()} ${posPlural(puzzle.partOfSpeech)}.`);
+  box.append(standing);
+  if (last.nearby.length) {
+    box.append(el("p", "nearby", "Also close: ", last.nearby.join(", ")));
   }
-  box.title = `Blank ${slot + 1}`;
-  return box;
-}
-
-function renderBoard() {
-  const board = $("board");
-  board.replaceChildren();
-  puzzle.tokens.forEach((token, i) => {
-    const isPunct = token.text != null && NO_SPACE_BEFORE.test(token.text);
-    if (i > 0 && !isPunct) board.append(" ");
-    board.append(token.slot == null ? el("span", "filler", token.text) : renderSlot(token.slot));
-  });
-  freshSlots = new Set();
-}
-
-/** A past guess, with each content word coloured by its best score. */
-function renderGuess(entry) {
-  const li = el("li");
-  const scores = new Map(entry.words.map((w) => [w.word, w]));
-  let last = 0;
-  for (const m of entry.text.matchAll(WORD_RE)) {
-    li.append(entry.text.slice(last, m.index));
-    last = m.index + m[0].length;
-    const s = scores.get(m[0].toLowerCase());
-    if (!s) {
-      li.append(el("span", "filler", m[0]));
-    } else if (!s.known && s.slot == null) {
-      const chip = el("span", "w unknown", m[0]);
-      chip.title = "Not in the vocabulary";
-      chip.append(el("sup", null, "?"));
-      li.append(chip);
-    } else if (s.similarity === 100) {
-      li.append(el("span", "w correct", m[0]));
-    } else {
-      const chip = el("span", "w heat", m[0]);
-      chip.style.setProperty("--h", heatHue(s.similarity));
-      chip.append(el("sup", null, String(s.similarity)));
-      li.append(chip);
-    }
-  }
-  li.append(entry.text.slice(last));
-  return li;
 }
 
 function renderHistory() {
   const list = $("history");
-  list.replaceChildren(...[...state.history].reverse().map(renderGuess));
+  list.replaceChildren(...[...state.history].reverse().map((entry) => {
+    const li = el("li", entry.correct ? "correct" : null, el("span", "guess-text", `“${entry.text}”`));
+    if (entry.correct) {
+      li.append(el("span", "arrow", "→"), el("span", "match correct", entry.closest.word, " ✓"));
+    } else {
+      li.append(el("span", "arrow", "→"), el("span", "match", entry.closest.word), rankBadge(entry));
+    }
+    return li;
+  }));
   $("history-section").hidden = state.history.length === 0;
   $("guess-count").textContent = state.history.length ? `(${state.history.length})` : "";
 }
@@ -161,33 +118,38 @@ function renderResult() {
   if (!over) return;
 
   const n = state.history.length;
-  const found = Object.keys(state.solved).length;
   if (state.status === "won") {
-    $("result-kicker").textContent = n <= 3 ? "Brilliant." : n <= 8 ? "Well defined." : "Got there.";
+    $("result-kicker").textContent = n <= 2 ? "Brilliant." : n <= 6 ? "Well defined." : "Got there.";
     $("result-stats").textContent = `Defined in ${guessCount(n)}.`;
   } else {
-    $("result-kicker").textContent = "Here's the full definition.";
-    $("result-stats").textContent = `You found ${found} of ${puzzle.slotCount} words in ${guessCount(n)}.`;
+    $("result-kicker").textContent = "Here's the definition.";
+    const best = Math.min(...state.history.map((h) => h.rank));
+    $("result-stats").textContent = n
+      ? `Your closest was #${best.toLocaleString()} in ${guessCount(n)}.`
+      : "";
   }
+  $("official").replaceChildren(el("strong", null, puzzle.word), " ", el("em", null, puzzle.partOfSpeech), ` ${state.definition}`);
 }
 
 function render() {
   $("headword").textContent = puzzle.word;
   $("pos").textContent = puzzle.partOfSpeech;
+  $("prompt").replaceChildren("What does ", el("em", null, puzzle.word), " mean? Write a definition.");
   $("edition").textContent = kind === "daily"
     ? `No. ${puzzle.number} · ${new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}`
     : "Practice puzzle";
   $("daily-btn").hidden = kind === "daily";
-  renderBoard();
+  renderFeedback();
   renderHistory();
   renderResult();
 }
 
 // ---------- actions ----------
 
-function say(text, shake = false) {
-  $("message").textContent = text;
-  if (!shake) return;
+function flash(text) {
+  const box = $("feedback");
+  box.hidden = false;
+  box.replaceChildren(el("p", "verdict", text));
   const form = $("guess-form");
   form.classList.remove("shake");
   void form.offsetWidth;
@@ -202,74 +164,39 @@ function toast(text) {
   toast.timer = setTimeout(() => { t.hidden = true; }, 2200);
 }
 
-/** Builds the full definition from the board once every blank is solved. */
-function solvedDefinition() {
-  return puzzle.tokens.map((t, i) => {
-    const text = t.slot == null ? t.text : state.solved[t.slot];
-    return (i > 0 && !NO_SPACE_BEFORE.test(text) ? " " : "") + text;
-  }).join("");
-}
-
-/** A short line about what this guess did. */
-function summarize(res, newlySolved, improved) {
-  if (newlySolved.length) {
-    const words = newlySolved.map((s) => `“${state.solved[s]}”`).join(", ");
-    return `Got ${words}!`;
-  }
-  if (improved.length) {
-    const top = improved.sort((a, b) => b.similarity - a.similarity)[0];
-    return `Closer: “${top.closest}” scores ${top.similarity}${top.rank ? ` (#${top.rank})` : ""} for blank ${top.slot + 1}.`;
-  }
-  if (res.words.length && res.words.every((w) => !w.known && w.slot == null)) {
-    return "None of those words are in the vocabulary.";
-  }
-  const best = [...res.words].filter((w) => w.slot != null).sort((a, b) => b.similarity - a.similarity)[0];
-  return best ? `No closer this time. Your best word was “${best.word}” (${best.similarity}).` : "Try some more meaningful words.";
-}
-
 async function submitGuess(e) {
   e.preventDefault();
   if (state.status !== "playing") return;
   const input = $("guess-input");
-  const text = input.value.trim();
-  if (!text) {
-    say("Type a definition first.", true);
+  const button = $("guess-btn");
+  const text = input.value.trim().replace(/\s+/g, " ");
+  if (!/[A-Za-z]/.test(text)) {
+    flash("Type a definition first.");
     return;
   }
 
+  button.disabled = true;
+  button.textContent = "…";
   try {
     const res = await api(`/${puzzle.id}/guess`, { text });
-    if (!res.words.length) {
-      say("Those are all connecting words. They're already given; try words that carry meaning.", true);
+    if (res.usedWord) {
+      flash(`You can't use “${puzzle.word}” in its own definition.`);
       return;
     }
-    const newlySolved = [];
-    const improved = [];
-    res.slots.forEach((s) => {
-      if (state.solved[s.slot] || s.closest == null) return;
-      if (s.correct) {
-        state.solved[s.slot] = s.answer;
-        delete state.best[s.slot];
-        newlySolved.push(s.slot);
-        freshSlots.add(s.slot);
-      } else if (!state.best[s.slot] || s.similarity > state.best[s.slot].similarity) {
-        state.best[s.slot] = { closest: s.closest, similarity: s.similarity, rank: s.rank };
-        improved.push(s);
-        freshSlots.add(s.slot);
-      }
-    });
-    state.history.push({ text, words: res.words, slots: res.slots });
-    if (Object.keys(state.solved).length === puzzle.slotCount) {
+    state.history.push({ text, correct: res.correct, closest: res.closest, nearby: res.nearby, rank: res.rank, outOf: res.outOf });
+    if (res.correct) {
       state.status = "won";
-      state.definition = solvedDefinition();
+      state.definition = res.definition;
     }
     saveState();
     input.value = "";
-    say(state.status === "won" ? "" : summarize(res, newlySolved, improved));
     render();
     if (state.status === "playing") input.focus();
   } catch (err) {
-    say(err.message, true);
+    flash(err.message);
+  } finally {
+    button.disabled = false;
+    button.textContent = "Guess";
   }
 }
 
@@ -289,7 +216,6 @@ async function giveUp() {
     state.status = "revealed";
     state.definition = reveal.definition;
     saveState();
-    say("");
     render();
   } catch (err) {
     toast(err.message);
@@ -299,8 +225,8 @@ async function giveUp() {
 function shareText() {
   const title = kind === "daily" ? `Defino #${puzzle.number}` : "Defino (practice)";
   const outcome = state.status === "won" ? guessCount(state.history.length) : "gave up";
-  const rows = state.history.map((h) => h.slots.map(heatEmoji).join(""));
-  return [`${title} · ${puzzle.word} · ${outcome}`, ...rows].join("\n");
+  const trail = state.history.map((h) => (h.correct ? "✅" : `${rankEmoji(h)}#${h.rank}`)).join(" → ");
+  return `${title} · ${puzzle.word} · ${outcome}\n${trail}`;
 }
 
 async function share() {
@@ -323,10 +249,9 @@ async function goPractice() {
 
 /** Up arrow in an empty box recalls the last guess, so it's easy to tweak. */
 function onGuessKeydown(e) {
-  const input = e.target;
-  if (e.key === "ArrowUp" && !input.value && state.history.length) {
+  if (e.key === "ArrowUp" && !e.target.value && state.history.length) {
     e.preventDefault();
-    input.value = state.history[state.history.length - 1].text;
+    e.target.value = state.history[state.history.length - 1].text;
   }
 }
 
@@ -351,7 +276,7 @@ async function init() {
       puzzle = await api(`/daily?date=${localDate()}`);
     }
   } catch {
-    $("board").textContent = "Couldn't load the puzzle. Please try again in a moment.";
+    $("prompt").textContent = "Couldn't load the puzzle. Please try again in a moment.";
     return;
   }
 

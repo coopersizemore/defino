@@ -8,30 +8,22 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import game
+from .embed import Embedder
 from .puzzles import Puzzle, load
-from .vectors import WordVectors
+from .reverse import ReverseDictionary
 
 PUZZLES = load()
-SCORER = game.Scorer(WordVectors())
+GAME = game.Game(ReverseDictionary(), Embedder())
 
 app = FastAPI(title="Defino", docs_url="/api/docs", openapi_url="/api/openapi.json")
 
 
 class GuessRequest(BaseModel):
-    text: str = Field(min_length=1, max_length=300, pattern=r"\S")
+    text: str = Field(min_length=1, max_length=200, pattern=r"[A-Za-z]")
 
 
 def view(puzzle: Puzzle, number: int | None = None) -> dict:
-    """What the player sees: the word, filler words, punctuation, and numbered blanks."""
-    return {
-        "id": puzzle.id,
-        "number": number,
-        "word": puzzle.word,
-        "partOfSpeech": puzzle.part_of_speech,
-        "slotCount": puzzle.slot_count,
-        "tokens": [{"text": None, "slot": t.slot} if t.hidden else {"text": t.text, "slot": None}
-                   for t in puzzle.tokens],
-    }
+    return {"id": puzzle.id, "number": number, "word": puzzle.word, "partOfSpeech": puzzle.part_of_speech}
 
 
 def find(puzzle_id: int) -> Puzzle:
@@ -59,7 +51,7 @@ def get_puzzle(puzzle_id: int) -> dict:
 
 @app.post("/api/puzzles/{puzzle_id}/guess")
 def guess(puzzle_id: int, request: GuessRequest) -> dict:
-    return SCORER.evaluate(find(puzzle_id), request.text)
+    return GAME.evaluate(find(puzzle_id), request.text.strip())
 
 
 @app.post("/api/puzzles/{puzzle_id}/reveal")

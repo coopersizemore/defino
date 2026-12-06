@@ -5,22 +5,19 @@ from defino.app import app
 client = TestClient(app)
 
 
-def test_daily_shows_word_but_hides_definition():
+def test_daily_shows_word_but_not_definition():
     body = client.get("/api/puzzles/daily", params={"date": "2026-12-01"}).json()
-    assert body["number"] == 1
-    assert body["word"] == "rob"
-    assert body["partOfSpeech"] == "verb"
-    assert body["slotCount"] == 5
-    assert body["tokens"][0] == {"text": "to", "slot": None}
-    assert body["tokens"][1] == {"text": None, "slot": 0}
-    assert "definition" not in body
+    assert body == {"id": 0, "number": 1, "word": "rob", "partOfSpeech": "verb"}
 
 
-def test_guess_scores_each_blank():
-    body = client.post("/api/puzzles/0/guess", json={"text": "to destroy a box from by force"}).json()
-    assert body["slots"][4]["correct"] and body["slots"][4]["answer"] == "force"
-    assert not body["slots"][0]["correct"] and body["slots"][0]["answer"] is None
-    assert body["words"][0]["word"] == "destroy"
+def test_guess_names_closest_word():
+    body = client.post("/api/puzzles/0/guess", json={"text": "to take something away from someone by force"}).json()
+    assert body["correct"] and body["closest"]["word"] == "rob"
+
+
+def test_wrong_guess_hides_definition():
+    body = client.post("/api/puzzles/0/guess", json={"text": "to break a box"}).json()
+    assert not body["correct"] and body["definition"] is None
 
 
 def test_blank_guess_is_rejected():
@@ -28,8 +25,7 @@ def test_blank_guess_is_rejected():
 
 
 def test_reveal_gives_definition():
-    body = client.post("/api/puzzles/0/reveal").json()
-    assert body["definition"] == "to take something away from someone by force"
+    assert client.post("/api/puzzles/0/reveal").json()["definition"] == "to take something away from someone by force"
 
 
 def test_unknown_puzzle_is_404():

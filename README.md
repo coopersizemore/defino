@@ -2,17 +2,27 @@
 
 You know the word. Now define it.
 
-Each puzzle gives you a word and its part of speech, plus the small connecting words of its
-dictionary definition (*the, of, to, by…*). Every other word is a blank:
+Each puzzle gives you a word and its part of speech. Write a definition for it in your own words.
+Defino works like a reverse dictionary: it finds the word your definition describes best, out of
+the ~30,000 common English words in its index with the same part of speech. If that's the word you
+were given, you win. If not, it tells you which word your definition fits instead, shows the sense
+that matched, and says where your target ranked:
 
-> **rob** *verb*
-> 1. to \_\_\_ \_\_\_ \_\_\_ from \_\_\_ by \_\_\_
+> **procrastinate** *verb*
+> “to waste time” → Not quite: that definition is closest to the word **wanton**
+> (*waste time; spend one's time idly or inefficiently*). procrastinate ranked #5 of 4,655 verbs.
+> “to delay tasks out of laziness” → **procrastinate** ✓
 
-Type a definition in your own words. Every word you use is scored against every blank by how close
-it is in meaning (0–100, Semantle-style, using GloVe word vectors). Each blank shows the closest word
-you've tried so far, plus its rank among the answer's 1000 nearest words. A blank is solved when its
-closest word *is* the answer. Word order doesn't matter, and close forms count (*forcing* = *force*).
-Solve every blank to win.
+You can't use the word itself, and words in your definition can't be the answer.
+
+## How it works
+
+- Every candidate word's top three WordNet senses are embedded ahead of time as `word: definition`
+  with [all-MiniLM-L6-v2](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2)
+  (`defino/data/index.npz`).
+- A guess is embedded with the same model at play time (quantised ONNX, run with onnxruntime). Each
+  word scores `0.8 × its best-matching sense + 0.2 × the word itself`, and the highest-scoring word
+  of the right part of speech is "closest".
 
 ## Running locally
 
@@ -32,14 +42,19 @@ Python serverless function that handles `/api/*` (see `vercel.json`).
 
 ## Layout
 
-- `defino/data/puzzles.txt`: the puzzles, one `word | part of speech | definition` per line.
-- `defino/data/vectors.bin.gz`: GloVe 100d vectors for the 40,000 most common words, quantised to
-  int8 (about 3 MB). Rebuild with `python scripts/build_vectors.py glove-wiki-gigaword-100.gz`
-  ([source](https://github.com/RaRe-Technologies/gensim-data/releases), public domain). Run it again
-  after adding puzzles that use rare words; a test fails if any blank has no vector.
-- `defino/matching.py`: filler words and loose matching (case, simple plurals and tenses).
-- `defino/vectors.py`: similarity and nearest-word ranks (numpy).
+- `defino/data/puzzles.txt`: the puzzles, one `word | part of speech | definition` per line. The
+  definition is shown once the puzzle is solved or revealed.
+- `defino/data/index.npz`: the reverse-dictionary index (about 22 MB). Rebuild it after adding a
+  puzzle whose word isn't already in it (a test checks this):
+  `pip install nltk`, then `python scripts/build_index.py glove-wiki-gigaword-100.gz NLTK_DATA_DIR`.
+  [GloVe](https://github.com/RaRe-Technologies/gensim-data/releases) is used only for word-frequency
+  order; NLTK_DATA_DIR must contain WordNet (`nltk.download("wordnet")`).
+- `defino/data/model/`: the sentence-embedding model (Apache-2.0).
+- `defino/embed.py`: sentence embeddings. `defino/reverse.py`: the reverse dictionary.
 - `defino/game.py`: scoring a guess and choosing the daily puzzle.
 - `defino/app.py`: FastAPI routes under `/api/puzzles`: `daily`, `random`, `{id}`, `{id}/guess`,
-  `{id}/reveal`. The definition is never sent to the browser until it's solved or revealed.
+  `{id}/reveal`. The official definition is only sent once the puzzle is solved or revealed.
 - `public/`: the frontend (plain HTML/CSS/JS, no build step). Progress is saved in `localStorage`.
+
+WordNet 3.0 is © Princeton University and used under the
+[WordNet license](https://wordnet.princeton.edu/license-and-commercial-use).

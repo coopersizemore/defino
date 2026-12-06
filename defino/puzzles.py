@@ -1,23 +1,10 @@
 """Puzzles from data/puzzles.txt: one `word | part of speech | definition` per line.
-Filler words in a definition are shown to the player; every other word is a blank."""
-import re
+The definition is the "official" one shown once the puzzle is solved or revealed."""
 from dataclasses import dataclass
 from pathlib import Path
 
-from .matching import is_filler
-
 DATA = Path(__file__).parent / "data"
-TOKEN = re.compile(r"[A-Za-z]+(?:'[A-Za-z]+)?|[^A-Za-z\s]+")
-
-
-@dataclass(frozen=True)
-class Token:
-    text: str
-    slot: int | None  # blank number, or None for visible tokens
-
-    @property
-    def hidden(self) -> bool:
-        return self.slot is not None
+PARTS_OF_SPEECH = ("noun", "verb", "adjective", "adverb")
 
 
 @dataclass(frozen=True)
@@ -26,23 +13,6 @@ class Puzzle:
     word: str
     part_of_speech: str
     definition: str
-    tokens: tuple[Token, ...]
-    answers: tuple[str, ...]
-
-    @classmethod
-    def of(cls, id: int, word: str, part_of_speech: str, definition: str) -> "Puzzle":
-        tokens, answers = [], []
-        for text in TOKEN.findall(definition):
-            if text[0].isalpha() and not is_filler(text):
-                tokens.append(Token(text, len(answers)))
-                answers.append(text)
-            else:
-                tokens.append(Token(text, None))
-        return cls(id, word, part_of_speech, definition, tuple(tokens), tuple(answers))
-
-    @property
-    def slot_count(self) -> int:
-        return len(self.answers)
 
 
 def load(path: Path = DATA / "puzzles.txt") -> list[Puzzle]:
@@ -52,9 +22,9 @@ def load(path: Path = DATA / "puzzles.txt") -> list[Puzzle]:
         if not line or line.startswith("#"):
             continue
         parts = [p.strip() for p in line.split("|", 2)]
-        if len(parts) != 3:
+        if len(parts) != 3 or parts[1] not in PARTS_OF_SPEECH:
             raise ValueError(f"Malformed puzzle line: {line}")
-        puzzles.append(Puzzle.of(len(puzzles), *parts))
+        puzzles.append(Puzzle(len(puzzles), parts[0].lower(), parts[1], parts[2]))
     if not puzzles:
         raise ValueError(f"No puzzles in {path}")
     return puzzles

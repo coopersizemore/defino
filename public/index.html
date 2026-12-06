@@ -24,24 +24,25 @@
   </header>
 
   <main>
-    <article class="entry" id="entry">
+    <article class="entry">
       <div class="headline">
         <h1 class="headword" id="headword">&nbsp;</h1>
         <span class="pos" id="pos"></span>
       </div>
-      <p class="definition" aria-live="polite"><span class="sense">1.</span> <span id="board"></span></p>
+      <p class="prompt" id="prompt"></p>
     </article>
 
     <form id="guess-form" class="guess-form" autocomplete="off">
       <label for="guess-input" class="visually-hidden">Your definition</label>
-      <input id="guess-input" type="text" maxlength="300" spellcheck="true" autocapitalize="off"
-             placeholder="Type a definition…">
-      <button type="submit" class="primary">Guess</button>
+      <input id="guess-input" type="text" maxlength="200" spellcheck="true" placeholder="Type a definition…">
+      <button type="submit" class="primary" id="guess-btn">Guess</button>
     </form>
-    <p class="message" id="message" role="status"></p>
+
+    <section class="feedback" id="feedback" aria-live="polite" hidden></section>
 
     <section class="result" id="result" hidden>
       <p class="result-kicker" id="result-kicker"></p>
+      <p class="official" id="official"></p>
       <p class="result-stats" id="result-stats"></p>
       <div class="result-actions">
         <button type="button" class="primary" id="share-btn">Copy result</button>
@@ -61,22 +62,20 @@
   <dialog id="help">
     <form method="dialog">
       <h2>How to play</h2>
-      <p>You're given a word. Your job is to write its definition.</p>
-      <p>You can see the short connecting words of the real definition (<em>the, of, to, by…</em>).
-        Every other word is a blank.</p>
-      <p>Type a definition in your own words. Each word you use is scored against every blank by how
-        close it is in <em>meaning</em> (0–100). Each blank shows the closest word you've tried so far:</p>
-      <ul class="legend">
-        <li><span class="slot-demo heat" style="--h:345"><span class="slot-word">power</span><span class="slot-score">59 · #92</span></span>
-          very close. #92 means it's the 92nd nearest word to the answer.</li>
-        <li><span class="slot-demo heat" style="--h:215"><span class="slot-word">banana</span><span class="slot-score">13</span></span>
-          not close at all.</li>
-        <li><span class="slot-demo solved"><span class="slot-word">force</span><span class="slot-score">✓</span></span>
-          you used the word itself, so the blank is solved.</li>
-      </ul>
-      <p>Word order doesn't matter, and close forms count (<em>forcing</em> = <em>force</em>).
-        Solve every blank to win.</p>
-      <p class="example"><strong>peel</strong> <span class="pos">verb</span> to <u>remove</u> the <u>skin</u> from a <u>fruit</u></p>
+      <p>You're given a word. Write a definition for it, in your own words.</p>
+      <p>Defino works like a reverse dictionary: it reads your definition and finds the word that
+        definition describes best, out of tens of thousands of words with the same part of speech.
+        If that word is the one you were given, you win.</p>
+      <p>If not, it tells you which word your definition fits instead, and the dictionary sense that
+        matched. It also shows how your target ranked, so you can tell if you're getting warmer.</p>
+      <div class="example">
+        <p><strong>procrastinate</strong> <span class="pos">verb</span></p>
+        <p>“to waste time” → Not quite. That's closest to <strong>wanton</strong>
+          <em>(waste time; spend one's time idly)</em>. procrastinate is #5.</p>
+        <p>“to delay tasks out of laziness” → <strong>procrastinate</strong> ✓</p>
+      </div>
+      <p>You can't use the word itself, and words you use can't be the answer. A definition of
+        <em>vanish</em> as “to disappear” is judged against every verb except <em>disappear</em>.</p>
       <button class="primary" value="close">Got it</button>
     </form>
   </dialog>

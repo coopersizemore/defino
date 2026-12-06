@@ -1,16 +1,7 @@
-"""Loose word comparison: case-insensitive and tolerant of simple inflections,
-so "forced" or "forcing" count as a match for "force"."""
+"""Loose word comparison, so "forcing" counts as the same word as "force"."""
 import re
 
-FILLER_WORDS = frozenset("""
-a an the of to in on at by for from with into onto upon about over through off as than
-and or but nor so that which who whom whose when it its is are be was were this these those
-one one's not no
-""".split())
-
-
-def is_filler(word: str) -> bool:
-    return word.lower() in FILLER_WORDS
+WORD = re.compile(r"[A-Za-z]+(?:'[A-Za-z]+)?")
 
 
 def normalize(word: str | None) -> str:
@@ -38,6 +29,5 @@ def stem(word: str) -> str:
     return w
 
 
-def matches(guess: str | None, answer: str) -> bool:
-    g = normalize(guess)
-    return bool(g) and (g == normalize(answer) or stem(g) == stem(answer))
+def word_stems(text: str | None) -> set[str]:
+    return {stem(m.group()) for m in WORD.finditer(text or "")}
