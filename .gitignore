@@ -31,3 +31,9 @@ build/
 
 ### VS Code ###
 .vscode/
+
+### Python ###
+.venv/
+__pycache__/
+.pytest_cache/
+.vercel/

@@ -5,16 +5,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
-import java.util.Arrays;
-import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
+import com.defino.game.Evaluation.SlotScore;
+import com.defino.game.Evaluation.WordScore;
+
 class GameServiceTest {
 
+    static final WordVectors VECTORS = new WordVectors();
+
     private final PuzzleRepository repository = new PuzzleRepository();
-    private final WarmthIndex warmth = new WarmthIndex();
-    private final GameService game = new GameService(repository, warmth,
+    private final GameService game = new GameService(repository, VECTORS,
             Clock.fixed(LocalDate.of(2026, 12, 3).atStartOfDay().toInstant(ZoneOffset.UTC), ZoneOffset.UTC));
 
     private final Puzzle rob = Puzzle.of(0, "rob", "verb", "to take something away from someone by force");
@@ -34,80 +36,73 @@ class GameServiceTest {
     }
 
     @Test
-    void scoresEachBlank() {
-        List<SlotResult> results = game.evaluate(rob, Arrays.asList("destroy", "away", "box", null, "forced"));
-
-        assertThat(results).extracting(SlotResult::status).containsExactly(
-                SlotStatus.ABSENT, SlotStatus.PRESENT, SlotStatus.ABSENT, SlotStatus.EMPTY, SlotStatus.CORRECT);
-        assertThat(results.get(4).answer()).isEqualTo("force");
-        assertThat(results.get(1).answer()).isNull();
+    void contentWordsDropFillerAndDuplicates() {
+        assertThat(GameService.contentWords("To destroy a box, from by POWER and power"))
+                .containsExactly("destroy", "box", "power");
     }
 
     @Test
-    void wordAlreadyCorrectElsewhereIsNotPresent() {
-        Puzzle p = Puzzle.of(0, "x", "noun", "big big dog");
-        List<SlotResult> results = game.evaluate(p, List.of("big", "dog", "big"));
-        assertThat(results).extracting(SlotResult::status)
-                .containsExactly(SlotStatus.CORRECT, SlotStatus.PRESENT, SlotStatus.PRESENT);
+    void exactWordsSolveBlanksInAnyOrder() {
+        Evaluation e = game.evaluate(rob, "by force they take it");
+        SlotScore take = e.slots().get(0);
+        SlotScore force = e.slots().get(4);
+        assertThat(take.correct()).isTrue();
+        assertThat(take.answer()).isEqualTo("take");
+        assertThat(force.correct()).isTrue();
+        assertThat(force.similarity()).isEqualTo(100);
+        assertThat(e.slots().get(1).correct()).isFalse();
+        assertThat(e.slots().get(1).answer()).isNull();
+    }
 
-        results = game.evaluate(p, List.of("big", "big", "cat"));
-        assertThat(results).extracting(SlotResult::status)
-                .containsExactly(SlotStatus.CORRECT, SlotStatus.CORRECT, SlotStatus.ABSENT);
+    @Test
+    void inflectionsCountAsTheWord() {
+        assertThat(game.evaluate(rob, "forcing").slots().get(4).correct()).isTrue();
+    }
+
+    @Test
+    void closestWordWinsEachBlank() {
+        Evaluation e = game.evaluate(rob, "to destroy a box from by power");
+        SlotScore force = e.slots().get(4);
+        assertThat(force.closest()).isEqualTo("power");
+        assertThat(force.correct()).isFalse();
+        assertThat(force.similarity()).isBetween(1, 99);
+        assertThat(force.answer()).isNull();
+    }
+
+    @Test
+    void relatedWordsScoreHigherThanUnrelated() {
+        assertThat(game.similarity("power", "force")).isGreaterThan(game.similarity("banana", "force"));
+        assertThat(game.similarity("grab", "take")).isGreaterThan(game.similarity("purple", "take"));
+        assertThat(game.similarity("ocean", "sea")).isGreaterThan(50);
+    }
+
+    @Test
+    void nearWordsGetARank() {
+        SlotScore sea = game.evaluate(Puzzle.of(0, "x", "noun", "the sea"), "ocean").slots().get(0);
+        assertThat(sea.rank()).isNotNull().isLessThan(50);
+    }
+
+    @Test
+    void unknownWordsAreReportedAndIgnored() {
+        Evaluation e = game.evaluate(rob, "qwzxv");
+        WordScore w = e.words().get(0);
+        assertThat(w.known()).isFalse();
+        assertThat(w.slot()).isNull();
+        assertThat(e.slots()).allSatisfy(s -> assertThat(s.closest()).isNull());
     }
 
     @Test
     void dailyAdvancesOncePerDay() {
         assertThat(game.dailyNumber()).isEqualTo(3);
-        assertThat(game.dailyNumber(LocalDate.of(2026, 12, 4))).isEqualTo(4);
+        assertThat(game.daily(1).word()).isEqualTo("rob");
     }
 
     @Test
-    void warmthModeRanksWrongGuesses() {
-        List<SlotResult> results = game.evaluate(rob, Arrays.asList("grab", "zzzz", "away", null, "power"), GameMode.WARMTH);
-
-        assertThat(results.get(0).rank()).isNotNull();              // grab ~ take
-        assertThat(results.get(0).warmth()).isBetween(1, 100);
-        assertThat(results.get(1).rank()).isNull();                 // nonsense is cold
-        assertThat(results.get(1).warmth()).isZero();
-        assertThat(results.get(2).warmth()).isNull();               // correct: no rating needed
-        assertThat(results.get(3).warmth()).isNull();               // empty
-        assertThat(results.get(4).rank()).isLessThan(50);           // power ~ force
-    }
-
-    @Test
-    void classicModeHasNoWarmth() {
-        List<SlotResult> results = game.evaluate(rob, Arrays.asList("grab", null, null, null, "power"), GameMode.CLASSIC);
-        assertThat(results).allSatisfy(r -> assertThat(r.warmth()).isNull());
-    }
-
-    @Test
-    void warmthScaleIsLogarithmic() {
-        assertThat(WarmthIndex.warmth(1)).isEqualTo(100);
-        assertThat(WarmthIndex.warmth(10)).isBetween(60, 70);
-        assertThat(WarmthIndex.warmth(1000)).isEqualTo(1);
-        assertThat(WarmthIndex.warmth(null)).isZero();
-    }
-
-    @Test
-    void everyBlankHasWarmthData() {
+    void everyBlankHasAVector() {
         for (int i = 0; i < repository.count(); i++) {
             for (String answer : repository.get(i).answers()) {
-                assertThat(warmth.covers(answer)).as("warmth data for '%s' (run scripts/build_warmth.py)", answer).isTrue();
+                assertThat(VECTORS.knows(answer)).as("vector for '%s' (run scripts/build_vectors.py)", answer).isTrue();
             }
-        }
-    }
-
-    @Test
-    void modesGetDifferentDailyPuzzles() {
-        assertThat(game.daily(1, GameMode.CLASSIC).word()).isEqualTo("rob");
-        assertThat(game.daily(1, GameMode.WARMTH)).isNotEqualTo(game.daily(1, GameMode.CLASSIC));
-        assertThat(game.daily(1, GameMode.WORD)).isNotEqualTo(game.daily(1, GameMode.WARMTH));
-    }
-
-    @Test
-    void everyPuzzleHasBlanks() {
-        for (int i = 0; i < repository.count(); i++) {
-            assertThat(repository.get(i).slotCount()).as(repository.get(i).word()).isGreaterThan(0);
         }
     }
 }

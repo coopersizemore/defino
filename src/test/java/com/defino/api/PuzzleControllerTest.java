@@ -20,65 +20,41 @@ class PuzzleControllerTest {
     MockMvc mvc;
 
     @Test
-    void dailyHidesAnswers() throws Exception {
+    void dailyShowsWordButHidesDefinition() throws Exception {
         mvc.perform(get("/api/puzzles/daily").param("date", "2026-12-01"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.number").value(1))
+                .andExpect(jsonPath("$.word").value("rob"))
                 .andExpect(jsonPath("$.partOfSpeech").value("verb"))
                 .andExpect(jsonPath("$.slotCount").value(5))
                 .andExpect(jsonPath("$.tokens[0].text").value("to"))
                 .andExpect(jsonPath("$.tokens[1].text").doesNotExist())
                 .andExpect(jsonPath("$.tokens[1].slot").value(0))
-                .andExpect(jsonPath("$.word").doesNotExist());
+                .andExpect(jsonPath("$.definition").doesNotExist());
     }
 
     @Test
-    void completeGuessRevealsWord() throws Exception {
+    void guessScoresEachBlank() throws Exception {
         mvc.perform(post("/api/puzzles/0/guess").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"words\":[\"take\",\"something\",\"away\",\"someone\",\"force\"]}"))
+                .content("{\"text\":\"to destroy a box from by force\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.complete").value(true))
-                .andExpect(jsonPath("$.reveal.word").value("rob"));
+                .andExpect(jsonPath("$.slots[4].correct").value(true))
+                .andExpect(jsonPath("$.slots[4].answer").value("force"))
+                .andExpect(jsonPath("$.slots[0].correct").value(false))
+                .andExpect(jsonPath("$.slots[0].answer").doesNotExist())
+                .andExpect(jsonPath("$.words[0].word").value("destroy"));
     }
 
     @Test
-    void partialGuessKeepsWordHidden() throws Exception {
-        mvc.perform(post("/api/puzzles/0/guess").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"words\":[\"destroy\",\"box\",null,null,\"power\"]}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.complete").value(false))
-                .andExpect(jsonPath("$.reveal").doesNotExist())
-                .andExpect(jsonPath("$.results[0].status").value("ABSENT"))
-                .andExpect(jsonPath("$.results[2].status").value("EMPTY"));
+    void emptyGuessIsRejected() throws Exception {
+        mvc.perform(post("/api/puzzles/0/guess").contentType(MediaType.APPLICATION_JSON).content("{\"text\":\" \"}"))
+                .andExpect(status().isBadRequest());
     }
 
     @Test
-    void guessingTheWord() throws Exception {
-        mvc.perform(post("/api/puzzles/0/word").contentType(MediaType.APPLICATION_JSON).content("{\"word\":\"Rob\"}"))
-                .andExpect(jsonPath("$.correct").value(true))
-                .andExpect(jsonPath("$.reveal.definition").value("to take something away from someone by force"));
-        mvc.perform(post("/api/puzzles/0/word").contentType(MediaType.APPLICATION_JSON).content("{\"word\":\"steal\"}"))
-                .andExpect(jsonPath("$.correct").value(false));
-    }
-
-    @Test
-    void wordModeShowsTheWord() throws Exception {
-        mvc.perform(get("/api/puzzles/0").param("mode", "word"))
-                .andExpect(jsonPath("$.mode").value("word"))
-                .andExpect(jsonPath("$.word").value("rob"));
-        mvc.perform(get("/api/puzzles/0").param("mode", "warmth"))
-                .andExpect(jsonPath("$.word").doesNotExist());
-    }
-
-    @Test
-    void warmthModeRatesGuesses() throws Exception {
-        mvc.perform(post("/api/puzzles/0/guess").param("mode", "warmth").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"words\":[\"grab\",null,null,null,null]}"))
-                .andExpect(jsonPath("$.results[0].rank").isNumber())
-                .andExpect(jsonPath("$.results[0].warmth").isNumber());
-        mvc.perform(post("/api/puzzles/0/guess").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"words\":[\"grab\",null,null,null,null]}"))
-                .andExpect(jsonPath("$.results[0].warmth").doesNotExist());
+    void revealGivesDefinition() throws Exception {
+        mvc.perform(post("/api/puzzles/0/reveal"))
+                .andExpect(jsonPath("$.definition").value("to take something away from someone by force"));
     }
 
     @Test
