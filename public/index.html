@@ -3,7 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Defino — guess the word from its definition</title>
+  <title>Defino: you know the word, now define it</title>
+  <meta name="description" content="A daily word game: you're given a word, and you guess its dictionary definition. Every word you type is scored by how close it is in meaning.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,700;1,9..144,400&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap" rel="stylesheet">
@@ -19,31 +20,25 @@
         <button type="button" class="chip icon" id="help-btn" aria-label="How to play">?</button>
       </nav>
     </div>
-    <div class="masthead-sub">
-      <p class="edition" id="edition"></p>
-      <div class="modes" role="tablist" aria-label="Game mode">
-        <button type="button" role="tab" data-mode="classic">Classic</button>
-        <button type="button" role="tab" data-mode="warmth">Warmth</button>
-        <button type="button" role="tab" data-mode="word">Word given</button>
-      </div>
-    </div>
+    <p class="edition" id="edition"></p>
   </header>
 
   <main>
-    <article class="entry" id="entry" aria-live="polite">
+    <article class="entry" id="entry">
       <div class="headline">
-        <h1 class="headword" id="headword">· · ·</h1>
+        <h1 class="headword" id="headword">&nbsp;</h1>
         <span class="pos" id="pos"></span>
       </div>
-      <form id="guess-form" class="definition-form" autocomplete="off">
-        <p class="definition"><span class="sense">1.</span> <span id="definition"></span></p>
-        <div class="actions" id="guess-actions">
-          <button type="submit" class="primary">Guess</button>
-          <span class="kbd-hint"><kbd>space</kbd> next blank · <kbd>enter</kbd> submit</span>
-        </div>
-        <p class="message" id="message" role="status"></p>
-      </form>
+      <p class="definition" aria-live="polite"><span class="sense">1.</span> <span id="board"></span></p>
     </article>
+
+    <form id="guess-form" class="guess-form" autocomplete="off">
+      <label for="guess-input" class="visually-hidden">Your definition</label>
+      <input id="guess-input" type="text" maxlength="300" spellcheck="true" autocapitalize="off"
+             placeholder="Type a definition…">
+      <button type="submit" class="primary">Guess</button>
+    </form>
+    <p class="message" id="message" role="status"></p>
 
     <section class="result" id="result" hidden>
       <p class="result-kicker" id="result-kicker"></p>
@@ -54,20 +49,11 @@
       </div>
     </section>
 
-    <section class="word-guess" id="word-guess">
-      <form id="word-form" autocomplete="off">
-        <label for="word-input">Know the word already?</label>
-        <div class="row">
-          <input id="word-input" type="text" maxlength="40" spellcheck="false" autocapitalize="off" placeholder="type the word">
-          <button type="submit" class="chip">Solve</button>
-        </div>
-        <p class="word-misses" id="word-misses"></p>
-      </form>
-      <button type="button" class="link" id="giveup-btn">Give up and reveal</button>
-    </section>
-
     <section class="history" id="history-section" hidden>
-      <h2>Guesses <span id="guess-count"></span></h2>
+      <div class="history-head">
+        <h2>Guesses <span id="guess-count"></span></h2>
+        <button type="button" class="link" id="giveup-btn">Give up and reveal</button>
+      </div>
       <ol class="history-list" id="history" reversed></ol>
     </section>
   </main>
@@ -75,27 +61,22 @@
   <dialog id="help">
     <form method="dialog">
       <h2>How to play</h2>
-      <p>You're shown a dictionary entry with the word hidden. You get its part of speech and the
-        small connecting words of its definition (<em>the, of, to, by…</em>). Every other word is a blank.</p>
-      <p>Fill in the blanks with your best guess at the definition. After each guess:</p>
+      <p>You're given a word. Your job is to write its definition.</p>
+      <p>You can see the short connecting words of the real definition (<em>the, of, to, by…</em>).
+        Every other word is a blank.</p>
+      <p>Type a definition in your own words. Each word you use is scored against every blank by how
+        close it is in <em>meaning</em> (0–100). Each blank shows the closest word you've tried so far:</p>
       <ul class="legend">
-        <li><span class="w correct">force</span> right word, right blank. It stays filled in.</li>
-        <li><span class="w present">away</span> that word is in the definition, but in another blank.</li>
-        <li><span class="w absent">power</span> not in the definition.</li>
+        <li><span class="slot-demo heat" style="--h:345"><span class="slot-word">power</span><span class="slot-score">59 · #92</span></span>
+          very close. #92 means it's the 92nd nearest word to the answer.</li>
+        <li><span class="slot-demo heat" style="--h:215"><span class="slot-word">banana</span><span class="slot-score">13</span></span>
+          not close at all.</li>
+        <li><span class="slot-demo solved"><span class="slot-word">force</span><span class="slot-score">✓</span></span>
+          you used the word itself, so the blank is solved.</li>
       </ul>
-      <p>Close forms count: <em>forcing</em> matches <em>force</em>. Fill in every blank, or guess the
-        word itself at any time, to win.</p>
-      <h3>Modes</h3>
-      <dl class="mode-help">
-        <dt>Classic</dt><dd>As above.</dd>
-        <dt>Warmth</dt><dd>Wrong words also get a warmth rating: how closely related your word is to the
-          one in that blank. <span class="w warm-sample" style="--h:345">grab<sup>#8</sup></span> is hot,
-          <span class="w warm-sample" style="--h:240">hold<sup>#610</sup></span> is cool, and
-          <span class="w absent">box<sup>cold</sup></span> is unrelated. Your warmest try sits under each blank.</dd>
-        <dt>Word given</dt><dd>You're told the word. Just complete its definition.</dd>
-      </dl>
-      <p>Each mode has its own daily puzzle.</p>
-      <p class="example"><span class="pos">verb</span> to <u>remove</u> the <u>skin</u> from a <u>fruit</u> → <strong>peel</strong></p>
+      <p>Word order doesn't matter, and close forms count (<em>forcing</em> = <em>force</em>).
+        Solve every blank to win.</p>
+      <p class="example"><strong>peel</strong> <span class="pos">verb</span> to <u>remove</u> the <u>skin</u> from a <u>fruit</u></p>
       <button class="primary" value="close">Got it</button>
     </form>
   </dialog>

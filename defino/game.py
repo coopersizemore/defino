@@ -56,9 +56,13 @@ class Scorer:
         answers = puzzle.answers
         sim = [[self.similarity(w, a) for a in answers] for w in words]
 
+        # A word that *is* one blank's answer doesn't also count as "close" to the other blanks.
+        exact = [{s for s in range(len(answers)) if sim[w][s] == 100} for w in range(len(words))]
+
         slots = []
         for s, answer in enumerate(answers):
-            scored = [(sim[w][s], w) for w in range(len(words)) if sim[w][s] is not None]
+            scored = [(sim[w][s], w) for w in range(len(words))
+                      if sim[w][s] is not None and not (exact[w] - {s})]
             if not scored:
                 slots.append({"slot": s, "closest": None, "similarity": 0, "rank": None,
                               "correct": False, "answer": None})

@@ -41,6 +41,12 @@ def test_exact_words_solve_blanks_in_any_order(scorer):
     assert not slots[1]["correct"] and slots[1]["answer"] is None
 
 
+def test_exact_answers_dont_count_for_other_blanks(scorer):
+    slots = scorer.evaluate(ROB, "away")["slots"]
+    assert slots[2]["correct"]
+    assert slots[0]["closest"] is None  # "away" is near "take", but it's already blank 3's word
+
+
 def test_inflections_count_as_the_word(scorer):
     assert scorer.evaluate(ROB, "forcing")["slots"][4]["correct"]
 
