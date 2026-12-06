@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Defino — guess the word from its definition</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,700;1,9..144,400&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="masthead">
+    <div class="masthead-inner">
+      <a class="wordmark" href="/">Defino</a>
+      <nav>
+        <button type="button" class="chip" id="daily-btn" hidden>Daily</button>
+        <button type="button" class="chip" id="practice-btn">Practice</button>
+        <button type="button" class="chip icon" id="help-btn" aria-label="How to play">?</button>
+      </nav>
+    </div>
+    <p class="edition" id="edition"></p>
+  </header>
+
+  <main>
+    <article class="entry" id="entry" aria-live="polite">
+      <div class="headline">
+        <h1 class="headword" id="headword">· · ·</h1>
+        <span class="pos" id="pos"></span>
+      </div>
+      <form id="guess-form" class="definition-form" autocomplete="off">
+        <p class="definition"><span class="sense">1.</span> <span id="definition"></span></p>
+        <div class="actions" id="guess-actions">
+          <button type="submit" class="primary">Guess</button>
+          <span class="kbd-hint"><kbd>space</kbd> next blank · <kbd>enter</kbd> submit</span>
+        </div>
+        <p class="message" id="message" role="status"></p>
+      </form>
+    </article>
+
+    <section class="result" id="result" hidden>
+      <p class="result-kicker" id="result-kicker"></p>
+      <p class="result-stats" id="result-stats"></p>
+      <div class="result-actions">
+        <button type="button" class="primary" id="share-btn">Copy result</button>
+        <button type="button" class="chip" id="next-btn">Play a practice puzzle</button>
+      </div>
+    </section>
+
+    <section class="word-guess" id="word-guess">
+      <form id="word-form" autocomplete="off">
+        <label for="word-input">Know the word already?</label>
+        <div class="row">
+          <input id="word-input" type="text" maxlength="40" spellcheck="false" autocapitalize="off" placeholder="type the word">
+          <button type="submit" class="chip">Solve</button>
+        </div>
+        <p class="word-misses" id="word-misses"></p>
+      </form>
+      <button type="button" class="link" id="giveup-btn">Give up and reveal</button>
+    </section>
+
+    <section class="history" id="history-section" hidden>
+      <h2>Guesses <span id="guess-count"></span></h2>
+      <ol class="history-list" id="history" reversed></ol>
+    </section>
+  </main>
+
+  <dialog id="help">
+    <form method="dialog">
+      <h2>How to play</h2>
+      <p>You're shown a dictionary entry with the word hidden. You get its part of speech and the
+        small connecting words of its definition (<em>the, of, to, by…</em>). Every other word is a blank.</p>
+      <p>Fill in the blanks with your best guess at the definition. After each guess:</p>
+      <ul class="legend">
+        <li><span class="w correct">force</span> right word, right blank. It stays filled in.</li>
+        <li><span class="w present">away</span> that word is in the definition, but in another blank.</li>
+        <li><span class="w absent">power</span> not in the definition.</li>
+      </ul>
+      <p>Close forms count: <em>forcing</em> matches <em>force</em>. Fill in every blank, or guess the
+        word itself at any time, to win.</p>
+      <p class="example"><span class="pos">verb</span> to <u>remove</u> the <u>skin</u> from a <u>fruit</u> → <strong>peel</strong></p>
+      <button class="primary" value="close">Got it</button>
+    </form>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" hidden></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
