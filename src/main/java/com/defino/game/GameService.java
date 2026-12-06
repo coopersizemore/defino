@@ -16,11 +16,17 @@ public class GameService {
     static final LocalDate LAUNCH = LocalDate.of(2026, 12, 1);
 
     private final PuzzleRepository repository;
+    private final WarmthIndex warmthIndex;
     private final Clock clock;
 
-    public GameService(PuzzleRepository repository, Clock clock) {
+    public GameService(PuzzleRepository repository, WarmthIndex warmthIndex, Clock clock) {
         this.repository = repository;
+        this.warmthIndex = warmthIndex;
         this.clock = clock;
+    }
+
+    public Puzzle daily(int number, GameMode mode) {
+        return repository.get(number - 1 + mode.dailyOffset(repository.count()));
     }
 
     public int dailyNumber() {
@@ -46,6 +52,18 @@ public class GameService {
      * Scores a guess. {@code words} holds one entry per blank (null or blank for "no guess").
      * A word earns PRESENT if it matches another blank that isn't also answered correctly in this guess.
      */
+    public List<SlotResult> evaluate(Puzzle puzzle, List<String> words, GameMode mode) {
+        List<SlotResult> results = evaluate(puzzle, words);
+        if (!mode.givesWarmth()) {
+            return results;
+        }
+        return results.stream()
+                .map(r -> r.status() == SlotStatus.ABSENT || r.status() == SlotStatus.PRESENT
+                        ? r.withWarmth(warmthIndex.rank(r.guess(), puzzle.answers().get(r.slot())).orElse(null))
+                        : r)
+                .toList();
+    }
+
     public List<SlotResult> evaluate(Puzzle puzzle, List<String> words) {
         List<String> answers = puzzle.answers();
         boolean[] solved = new boolean[answers.size()];

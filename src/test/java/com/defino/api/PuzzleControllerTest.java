@@ -62,6 +62,26 @@ class PuzzleControllerTest {
     }
 
     @Test
+    void wordModeShowsTheWord() throws Exception {
+        mvc.perform(get("/api/puzzles/0").param("mode", "word"))
+                .andExpect(jsonPath("$.mode").value("word"))
+                .andExpect(jsonPath("$.word").value("rob"));
+        mvc.perform(get("/api/puzzles/0").param("mode", "warmth"))
+                .andExpect(jsonPath("$.word").doesNotExist());
+    }
+
+    @Test
+    void warmthModeRatesGuesses() throws Exception {
+        mvc.perform(post("/api/puzzles/0/guess").param("mode", "warmth").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"words\":[\"grab\",null,null,null,null]}"))
+                .andExpect(jsonPath("$.results[0].rank").isNumber())
+                .andExpect(jsonPath("$.results[0].warmth").isNumber());
+        mvc.perform(post("/api/puzzles/0/guess").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"words\":[\"grab\",null,null,null,null]}"))
+                .andExpect(jsonPath("$.results[0].warmth").doesNotExist());
+    }
+
+    @Test
     void unknownPuzzleIs404() throws Exception {
         mvc.perform(get("/api/puzzles/9999")).andExpect(status().isNotFound());
     }

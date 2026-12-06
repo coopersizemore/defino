@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.defino.game.GameMode;
 import com.defino.game.GameService;
 import com.defino.game.Puzzle;
 import com.defino.game.PuzzleRepository;
@@ -27,6 +28,7 @@ import jakarta.validation.Valid;
 public class PuzzleController {
 
     private final GameService game;
+
     private final PuzzleRepository repository;
 
     public PuzzleController(GameService game, PuzzleRepository repository) {
@@ -36,25 +38,28 @@ public class PuzzleController {
 
     /** Today's puzzle. Pass the player's local date so "today" follows their time zone. */
     @GetMapping("/daily")
-    public PuzzleView daily(@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+    public PuzzleView daily(@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+            @RequestParam(required = false) String mode) {
+        GameMode gameMode = GameMode.parse(mode);
         int number = Math.max(1, date == null ? game.dailyNumber() : game.dailyNumber(date));
-        return PuzzleView.of(repository.get(number - 1), number);
+        return PuzzleView.of(game.daily(number, gameMode), number, gameMode);
     }
 
     @GetMapping("/random")
-    public PuzzleView random(@RequestParam(required = false) Integer exclude) {
-        return PuzzleView.of(game.random(exclude), null);
+    public PuzzleView random(@RequestParam(required = false) Integer exclude, @RequestParam(required = false) String mode) {
+        return PuzzleView.of(game.random(exclude), null, GameMode.parse(mode));
     }
 
     @GetMapping("/{id}")
-    public PuzzleView get(@PathVariable int id) {
-        return PuzzleView.of(find(id), null);
+    public PuzzleView get(@PathVariable int id, @RequestParam(required = false) String mode) {
+        return PuzzleView.of(find(id), null, GameMode.parse(mode));
     }
 
     @PostMapping("/{id}/guess")
-    public GuessResponse guess(@PathVariable int id, @Valid @RequestBody GuessRequest request) {
+    public GuessResponse guess(@PathVariable int id, @RequestParam(required = false) String mode,
+            @Valid @RequestBody GuessRequest request) {
         Puzzle puzzle = find(id);
-        List<SlotResult> results = game.evaluate(puzzle, request.words());
+        List<SlotResult> results = game.evaluate(puzzle, request.words(), GameMode.parse(mode));
         boolean complete = results.stream().allMatch(r -> r.status() == SlotStatus.CORRECT);
         return new GuessResponse(results, complete, complete ? Reveal.of(puzzle) : null);
     }
