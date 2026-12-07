@@ -4,7 +4,10 @@ definition is closest to.
 For every common English word in WordNet (plus every puzzle word), embeds up to three of its
 senses as "word: definition" with all-MiniLM-L6-v2, and also embeds the word itself.
 
-    python scripts/build_index.py GLOVE NLTK_DATA [vocab_size]
+Puzzle words also get their puzzle definition as an extra sense, since WordNet's top senses
+sometimes miss the everyday meaning.
+
+    python scripts/build_index.py GLOVE NLTK_DATA [vocab_size] [model_dir] [output]
 
 GLOVE      glove-wiki-gigaword-100.gz (only used for word frequency order):
            https://github.com/RaRe-Technologies/gensim-data/releases
@@ -22,7 +25,9 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from defino.embed import Embedder  # noqa: E402
-from defino.puzzles import load  # noqa: E402
+from defino.puzzles import all_puzzles  # noqa: E402
+
+from defino.embed import MODEL_DIR  # noqa: E402
 
 OUTPUT = ROOT / "defino/data/index.npz"
 SENSES_PER_WORD = 3
@@ -45,14 +50,20 @@ def frequent_words(glove: Path, n: int) -> set[str]:
 
 def main():
     glove, nltk_data = Path(sys.argv[1]), sys.argv[2]
-    vocab_size = int(sys.argv[3]) if len(sys.argv) > 3 else 60000
+    vocab_size = int(sys.argv[3]) if len(sys.argv) > 3 else 100000
+    model_dir = Path(sys.argv[4]) if len(sys.argv) > 4 else MODEL_DIR
+    output = Path(sys.argv[5]) if len(sys.argv) > 5 else OUTPUT
 
     import nltk
     nltk.data.path.insert(0, nltk_data)
     from nltk.corpus import wordnet as wn
 
     common = frequent_words(glove, vocab_size)
-    targets = {(p.word.lower(), p.part_of_speech) for p in load()}
+    puzzles = all_puzzles()
+    targets = {(p.word.lower(), p.part_of_speech) for p in puzzles}
+    puzzle_defs = {}
+    for p in puzzles:
+        puzzle_defs.setdefault((p.word.lower(), p.part_of_speech), []).append(p.definition)
 
     words, word_pos, sense_word, glosses = [], [], [], []
     for pos, tags in WORDNET_POS.items():
@@ -63,14 +74,14 @@ def main():
             synsets = [s for s in wn.synsets(w) if s.pos() in tags][:SENSES_PER_WORD]
             if not synsets:
                 raise SystemExit(f"'{w}' has no {pos} sense in WordNet")
-            for s in synsets:
+            for gloss in [s.definition() for s in synsets] + puzzle_defs.get((w, pos), []):
                 sense_word.append(len(words))
-                glosses.append(s.definition())
+                glosses.append(gloss)
             words.append(w)
             word_pos.append(pos)
         print(f"{pos}: {len(lemmas)} words")
 
-    embedder = Embedder()
+    embedder = Embedder(model_dir)
     start = time.time()
 
     def embed_all(texts):
@@ -88,12 +99,12 @@ def main():
 
     quantize = lambda m: np.round(m * 127).astype(np.int8)  # noqa: E731
     np.savez_compressed(
-        OUTPUT,
+        output,
         words=np.array(words), word_pos=np.array(word_pos),
         sense_word=np.array(sense_word, dtype=np.int32), glosses=np.array(glosses),
         sense_emb=quantize(sense_emb), word_emb=quantize(word_emb),
     )
-    print(f"wrote {OUTPUT} ({OUTPUT.stat().st_size // 1024} KB)")
+    print(f"wrote {output} ({output.stat().st_size // 1024} KB)")
 
 
 if __name__ == "__main__":

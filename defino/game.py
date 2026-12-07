@@ -21,7 +21,7 @@ def daily(puzzles: list[Puzzle], number: int) -> Puzzle:
     return puzzles[(number - 1) % len(puzzles)]
 
 
-def pick_random(puzzles: list[Puzzle], exclude: int | None = None) -> Puzzle:
+def pick_random(puzzles: list[Puzzle], exclude: str | None = None) -> Puzzle:
     return random.choice([p for p in puzzles if p.id != exclude] or puzzles)
 
 
@@ -38,7 +38,7 @@ class Game:
             return {"usedWord": True}
 
         target = self.dictionary.find(puzzle.word, puzzle.part_of_speech)
-        query = self.embedder.embed([text])[0]
+        query = self.embedder.embed_query(text)
         scores = self.dictionary.scores(query, puzzle.part_of_speech, used)
         order = np.argsort(-scores)
         top = int(order[0])

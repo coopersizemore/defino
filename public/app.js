@@ -2,13 +2,16 @@
 
 const $ = (id) => document.getElementById(id);
 
-let puzzle = null;   // { id, number, word, partOfSpeech }
+let puzzle = null;   // { id, mode, number, word, partOfSpeech }
 let kind = "daily";  // "daily" | "practice"
+let mode = "easy";   // "easy" | "hard"
 let state = null;    // persisted progress for this puzzle
 
 // ---------- persistence ----------
 
-const storageKey = () => `defino:v4:${puzzle.id}`;
+const storageKey = (id = puzzle.id) => `defino:v5:${id}`;
+const MODES = ["easy", "hard"];
+const capitalize = (s) => s[0].toUpperCase() + s.slice(1);
 
 function loadState() {
   try {
@@ -128,6 +131,9 @@ function renderResult() {
       ? `Your closest was #${best.toLocaleString()} in ${guessCount(n)}.`
       : "";
   }
+  const other = MODES.find((m) => m !== mode);
+  $("other-btn").hidden = kind !== "daily" || otherDailyDone(other);
+  $("other-btn").textContent = `Play today's ${other} puzzle`;
   $("official").replaceChildren(el("strong", null, puzzle.word), " ", el("em", null, puzzle.partOfSpeech), ` ${state.definition}`);
 }
 
@@ -138,6 +144,7 @@ function render() {
   $("edition").textContent = kind === "daily"
     ? `No. ${puzzle.number} · ${new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}`
     : "Practice puzzle";
+  for (const m of MODES) $(`mode-${m}`).setAttribute("aria-pressed", String(m === mode));
   $("daily-btn").hidden = kind === "daily";
   renderFeedback();
   renderHistory();
@@ -223,7 +230,7 @@ async function giveUp() {
 }
 
 function shareText() {
-  const title = kind === "daily" ? `Defino #${puzzle.number}` : "Defino (practice)";
+  const title = kind === "daily" ? `Defino ${capitalize(mode)} #${puzzle.number}` : `Defino ${capitalize(mode)} (practice)`;
   const outcome = state.status === "won" ? guessCount(state.history.length) : "gave up";
   const trail = state.history.map((h) => (h.correct ? "✅" : `${rankEmoji(h)}#${h.rank}`)).join(" → ");
   return `${title} · ${puzzle.word} · ${outcome}\n${trail}`;
@@ -240,11 +247,27 @@ async function share() {
 
 async function goPractice() {
   try {
-    const next = await api(`/random?exclude=${puzzle?.id ?? ""}`);
+    const next = await api(`/random?mode=${mode}&exclude=${puzzle?.id ?? ""}`);
     location.search = `?p=${next.id}`;
   } catch (err) {
     toast(err.message);
   }
+}
+
+/** Whether today's daily in the other mode is finished, as far as this browser knows. */
+function otherDailyDone(other) {
+  const id = localStorage.getItem(`defino:daily:${other}:${localDate()}`);
+  if (!id) return false;
+  try {
+    return JSON.parse(localStorage.getItem(storageKey(id)))?.status !== "playing";
+  } catch {
+    return false;
+  }
+}
+
+function goDaily(m) {
+  localStorage.setItem("defino:mode", m);
+  location.search = m === "easy" ? "" : `?mode=${m}`;
 }
 
 /** Up arrow in an empty box recalls the last guess, so it's easy to tweak. */
@@ -264,17 +287,30 @@ async function init() {
   $("share-btn").addEventListener("click", share);
   $("next-btn").addEventListener("click", goPractice);
   $("practice-btn").addEventListener("click", goPractice);
-  $("daily-btn").addEventListener("click", () => { location.search = ""; });
+  $("daily-btn").addEventListener("click", () => goDaily(mode));
+  for (const m of MODES) {
+    $(`mode-${m}`).addEventListener("click", () => {
+      if (m !== mode || kind !== "daily") goDaily(m);
+    });
+  }
+  $("other-btn").addEventListener("click", () => goDaily(MODES.find((m) => m !== mode)));
   $("help-btn").addEventListener("click", () => $("help").showModal());
 
-  const practiceId = new URLSearchParams(location.search).get("p");
+  const params = new URLSearchParams(location.search);
+  const practiceId = params.get("p");
+  const asked = params.get("mode");
+  mode = MODES.includes(asked) ? asked : (params.has("mode") ? "easy" : localStorage.getItem("defino:mode")) || "easy";
+  if (!MODES.includes(mode)) mode = "easy";
   try {
     if (practiceId !== null) {
       kind = "practice";
       puzzle = await api(`/${encodeURIComponent(practiceId)}`);
+      mode = puzzle.mode;
     } else {
-      puzzle = await api(`/daily?date=${localDate()}`);
+      puzzle = await api(`/daily?mode=${mode}&date=${localDate()}`);
+      localStorage.setItem(`defino:daily:${mode}:${localDate()}`, puzzle.id);
     }
+    localStorage.setItem("defino:mode", mode);
   } catch {
     $("prompt").textContent = "Couldn't load the puzzle. Please try again in a moment.";
     return;

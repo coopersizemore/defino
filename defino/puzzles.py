@@ -1,21 +1,26 @@
-"""Puzzles from data/puzzles.txt: one `word | part of speech | definition` per line.
-The definition is the "official" one shown once the puzzle is solved or revealed."""
+"""Puzzles from data/easy.txt and data/hard.txt: one `word | part of speech | definition` per line.
+Easy puzzles use everyday words; hard ones use words people know but find hard to pin down.
+The definition is the "official" one shown once the puzzle is solved or revealed. File order is
+daily order, so append new puzzles at the end."""
 from dataclasses import dataclass
 from pathlib import Path
 
 DATA = Path(__file__).parent / "data"
 PARTS_OF_SPEECH = ("noun", "verb", "adjective", "adverb")
+MODES = ("easy", "hard")
 
 
 @dataclass(frozen=True)
 class Puzzle:
-    id: int
+    id: str  # "<mode>-<index>", e.g. "hard-12"
+    mode: str
     word: str
     part_of_speech: str
     definition: str
 
 
-def load(path: Path = DATA / "puzzles.txt") -> list[Puzzle]:
+def load_mode(mode: str, path: Path | None = None) -> list[Puzzle]:
+    path = path or DATA / f"{mode}.txt"
     puzzles = []
     for line in path.read_text(encoding="utf-8").splitlines():
         line = line.strip()
@@ -23,8 +28,16 @@ def load(path: Path = DATA / "puzzles.txt") -> list[Puzzle]:
             continue
         parts = [p.strip() for p in line.split("|", 2)]
         if len(parts) != 3 or parts[1] not in PARTS_OF_SPEECH:
-            raise ValueError(f"Malformed puzzle line: {line}")
-        puzzles.append(Puzzle(len(puzzles), parts[0].lower(), parts[1], parts[2]))
+            raise ValueError(f"Malformed puzzle line in {path.name}: {line}")
+        puzzles.append(Puzzle(f"{mode}-{len(puzzles)}", mode, parts[0].lower(), parts[1], parts[2]))
     if not puzzles:
         raise ValueError(f"No puzzles in {path}")
     return puzzles
+
+
+def load() -> dict[str, list[Puzzle]]:
+    return {mode: load_mode(mode) for mode in MODES}
+
+
+def all_puzzles() -> list[Puzzle]:
+    return [p for puzzles in load().values() for p in puzzles]

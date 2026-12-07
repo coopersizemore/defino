@@ -2,6 +2,7 @@
 locally, `uvicorn defino.app:app` serves both."""
 from datetime import date as Date
 from pathlib import Path
+from typing import Literal
 
 from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
@@ -9,10 +10,10 @@ from pydantic import BaseModel, Field
 
 from . import game
 from .embed import Embedder
-from .puzzles import Puzzle, load
+from .puzzles import MODES, Puzzle, load
 from .reverse import ReverseDictionary
 
-PUZZLES = load()
+PUZZLES = load()  # {"easy": [...], "hard": [...]}
 GAME = game.Game(ReverseDictionary(), Embedder())
 
 app = FastAPI(title="Defino", docs_url="/api/docs", openapi_url="/api/openapi.json")
@@ -22,40 +23,46 @@ class GuessRequest(BaseModel):
     text: str = Field(min_length=1, max_length=200, pattern=r"[A-Za-z]")
 
 
+Mode = Literal[MODES]
+
+
 def view(puzzle: Puzzle, number: int | None = None) -> dict:
-    return {"id": puzzle.id, "number": number, "word": puzzle.word, "partOfSpeech": puzzle.part_of_speech}
+    return {"id": puzzle.id, "mode": puzzle.mode, "number": number, "word": puzzle.word,
+            "partOfSpeech": puzzle.part_of_speech}
 
 
-def find(puzzle_id: int) -> Puzzle:
-    if not 0 <= puzzle_id < len(PUZZLES):
+def find(puzzle_id: str) -> Puzzle:
+    mode, _, index = puzzle_id.partition("-")
+    if mode not in PUZZLES or not index.isdigit() or int(index) >= len(PUZZLES[mode]):
         raise HTTPException(404, "No such puzzle")
-    return PUZZLES[puzzle_id]
+    return PUZZLES[mode][int(index)]
 
 
 @app.get("/api/puzzles/daily")
-def daily(date: Date | None = None) -> dict:
-    """Today's puzzle. Pass the player's local date so "today" follows their time zone."""
+def daily(mode: Mode = "easy", date: Date | None = None) -> dict:
+    """Today's puzzle in the given mode. Pass the player's local date so "today" follows their
+    time zone. Each mode has its own daily puzzle; both share the day's number."""
     number = game.daily_number(date or Date.today())
-    return view(game.daily(PUZZLES, number), number)
+    return view(game.daily(PUZZLES[mode], number), number)
 
 
 @app.get("/api/puzzles/random")
-def random_puzzle(exclude: int | None = None) -> dict:
-    return view(game.pick_random(PUZZLES, exclude))
+def random_puzzle(mode: Mode = "easy", exclude: str | None = None) -> dict:
+    return view(game.pick_random(PUZZLES[mode], exclude))
 
 
 @app.get("/api/puzzles/{puzzle_id}")
-def get_puzzle(puzzle_id: int) -> dict:
+def get_puzzle(puzzle_id: str) -> dict:
     return view(find(puzzle_id))
 
 
 @app.post("/api/puzzles/{puzzle_id}/guess")
-def guess(puzzle_id: int, request: GuessRequest) -> dict:
+def guess(puzzle_id: str, request: GuessRequest) -> dict:
     return GAME.evaluate(find(puzzle_id), request.text.strip())
 
 
 @app.post("/api/puzzles/{puzzle_id}/reveal")
-def reveal(puzzle_id: int) -> dict:
+def reveal(puzzle_id: str) -> dict:
     p = find(puzzle_id)
     return {"word": p.word, "partOfSpeech": p.part_of_speech, "definition": p.definition}
 

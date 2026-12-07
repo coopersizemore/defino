@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Defino: you know the word, now define it</title>
-  <meta name="description" content="A daily word game: you're given a word, and you guess its dictionary definition. Every word you type is scored by how close it is in meaning.">
+  <meta name="description" content="A daily word game: you're given a word and write its definition. Defino tells you which word your definition actually describes. Easy and hard puzzles every day.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,700;1,9..144,400&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap" rel="stylesheet">
@@ -20,7 +20,13 @@
         <button type="button" class="chip icon" id="help-btn" aria-label="How to play">?</button>
       </nav>
     </div>
-    <p class="edition" id="edition"></p>
+    <div class="subhead">
+      <div class="modes" role="group" aria-label="Difficulty">
+        <button type="button" class="mode" id="mode-easy" data-mode="easy">Easy</button>
+        <button type="button" class="mode" id="mode-hard" data-mode="hard">Hard</button>
+      </div>
+      <p class="edition" id="edition"></p>
+    </div>
   </header>
 
   <main>
@@ -46,6 +52,7 @@
       <p class="result-stats" id="result-stats"></p>
       <div class="result-actions">
         <button type="button" class="primary" id="share-btn">Copy result</button>
+        <button type="button" class="chip" id="other-btn" hidden></button>
         <button type="button" class="chip" id="next-btn">Play a practice puzzle</button>
       </div>
     </section>
@@ -63,6 +70,8 @@
     <form method="dialog">
       <h2>How to play</h2>
       <p>You're given a word. Write a definition for it, in your own words.</p>
+      <p>There are two puzzles a day: <strong>Easy</strong> uses everyday words, and
+        <strong>Hard</strong> uses words you know but might struggle to pin down.</p>
       <p>Defino works like a reverse dictionary: it reads your definition and finds the word that
         definition describes best, out of tens of thousands of words with the same part of speech.
         If that word is the one you were given, you win.</p>
