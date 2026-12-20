@@ -72,19 +72,17 @@
       <p>You're given a word. Write a definition for it, in your own words.</p>
       <p>There are two puzzles a day: <strong>Easy</strong> uses everyday words, and
         <strong>Hard</strong> uses words you know but might struggle to pin down.</p>
-      <p>Defino works like a reverse dictionary: it reads your definition and finds the word that
-        definition describes best, out of tens of thousands of words with the same part of speech.
-        If that word is the one you were given, you win.</p>
-      <p>If not, it tells you which word your definition fits instead, and the dictionary sense that
-        matched. It also shows how your target ranked, so you can tell if you're getting warmer.</p>
+      <p>Defino reads your definition and scores how close it is to the word's meaning, from 0
+        to 100. Reach 100 and you win.</p>
+      <p>Below 100, it also tells you which other word your definition sounds more like, and the
+        dictionary sense it matched, so you can see what to fix.</p>
       <div class="example">
         <p><strong>procrastinate</strong> <span class="pos">verb</span></p>
-        <p>“to waste time” → Not quite. That's closest to <strong>wanton</strong>
-          <em>(waste time; spend one's time idly)</em>. procrastinate is #5.</p>
-        <p>“to delay tasks out of laziness” → <strong>procrastinate</strong> ✓</p>
+        <p>“to waste time” → 78, sounds more like <strong>dawdle</strong>.</p>
+        <p>“to delay tasks you should be doing” → <strong>procrastinate</strong> ✓</p>
       </div>
-      <p>You can't use the word itself, and words you use can't be the answer. A definition of
-        <em>vanish</em> as “to disappear” is judged against every verb except <em>disappear</em>.</p>
+      <p>Write an actual definition: a one-word synonym can get close but can't win. You can't use
+        the word itself, and the word your definition “sounds like” is never a word you used.</p>
       <button class="primary" value="close">Got it</button>
     </form>
   </dialog>

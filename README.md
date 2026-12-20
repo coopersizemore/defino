@@ -3,26 +3,27 @@
 You know the word. Now define it.
 
 Each puzzle gives you a word and its part of speech. Write a definition for it in your own words.
-Defino works like a reverse dictionary: it finds the word your definition describes best, out of
-the ~30,000 common English words in its index with the same part of speech. If that's the word you
-were given, you win. If not, it tells you which word your definition fits instead, shows the sense
-that matched, and says where your target ranked:
+Defino scores how close your definition is to the word's meaning, from 0 to 100; reach 100 and
+you win. Below that, it also names the other word your definition sounds more like, with the
+dictionary sense that matched, so you can see what to fix:
 
 > **procrastinate** *verb*
-> “to waste time” → Not quite: that definition is closest to the word **wanton**
-> (*waste time; spend one's time idly or inefficiently*). procrastinate ranked #5 of 4,655 verbs.
-> “to delay tasks out of laziness” → **procrastinate** ✓
+> “to waste time” → 78, sounds more like **dawdle** (*waste time*).
+> “to delay tasks you should be doing” → **procrastinate** ✓
 
-You can't use the word itself, and words in your definition can't be the answer.
+You can't use the word itself, and a one-word synonym can get close but can't win.
 
 ## How it works
 
-- Every candidate word's top three WordNet senses are embedded ahead of time as `word: definition`
-  with [all-MiniLM-L6-v2](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2)
+- Every candidate word's top three WordNet senses (plus, for puzzle words, the puzzle definition)
+  are embedded ahead of time as `word: definition` with the model in `defino/data/model`
   (`defino/data/index.npz`).
-- A guess is embedded with the same model at play time (quantised ONNX, run with onnxruntime). Each
-  word scores `0.8 × its best-matching sense + 0.2 × the word itself`, and the highest-scoring word
-  of the right part of speech is "closest".
+- A guess is embedded with the same model at play time (quantised ONNX, run with onnxruntime).
+- Its closeness is the cosine similarity to the target's best-matching sense, rescaled so 0.50 is
+  0 and 0.70 is 100 (`WIN` and `FLOOR` in `defino/game.py`). It's an absolute score, not a rank, so
+  a definition that fits near-synonyms (mundane / commonplace / everyday) equally well still wins.
+- The "sounds more like" hint is the best other word, scoring each as
+  `0.8 × its best-matching sense + 0.2 × the word itself`.
 
 ## Running locally
 

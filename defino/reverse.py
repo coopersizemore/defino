@@ -51,6 +51,10 @@ class ReverseDictionary:
                     scores[i] = -np.inf
         return scores
 
+    def similarity(self, word_index: int, query: np.ndarray) -> float:
+        """How close the query is to the word's best-matching sense (cosine similarity)."""
+        return float((self.sense_emb[self.sense_word == word_index] @ query).max())
+
     def best_sense(self, word_index: int, query: np.ndarray) -> str:
         senses = np.flatnonzero(self.sense_word == word_index)
         return self.glosses[senses[np.argmax(self.sense_emb[senses] @ query)]]

@@ -28,21 +28,51 @@ def test_stems_match_inflections():
     assert word_stems("To take things") == {"to", stem("take"), stem("things")}
 
 
+MUNDANE = Puzzle("hard-1", "hard", "mundane", "adjective", "dull and ordinary, lacking interest or excitement")
+
+
+def test_closeness_scale():
+    assert game.closeness(game.WIN) == 100 and game.closeness(1.0) == 100
+    assert game.closeness(game.FLOOR) == 0 and game.closeness(0.0) == 0
+    assert 0 < game.closeness((game.WIN + game.FLOOR) / 2) < 100
+
+
 def test_good_definition_wins(g):
     result = g.evaluate(ROB, "to take something away from someone by force")
     assert result["correct"]
-    assert result["closest"]["word"] == "rob"
-    assert result["rank"] == 1
+    assert result["score"] == 100
     assert result["definition"] == ROB.definition
 
 
-def test_vague_definition_names_another_word(g):
+def test_definition_that_fits_a_near_synonym_still_wins(g):
+    # Fits commonplace and everyday as well as mundane; that mustn't count against it.
+    result = g.evaluate(MUNDANE, "dull and ordinary")
+    assert result["correct"]
+    assert result["closest"]["word"] != "mundane"  # the hint is always another word
+
+
+def test_vague_definition_gets_close_but_not_correct(g):
     result = g.evaluate(PROCRASTINATE, "to waste time")
     assert not result["correct"]
+    assert 30 <= result["score"] < 100
     assert result["closest"]["word"] != "procrastinate"
     assert result["closest"]["definition"]  # the sense that matched
-    assert 1 < result["rank"] <= result["outOf"]
     assert result["definition"] is None
+
+
+def test_unrelated_definition_is_cold(g):
+    assert g.evaluate(ROB, "a yellow fruit")["score"] < 30
+
+
+def test_lone_synonym_cannot_win(g):
+    result = g.evaluate(PROCRASTINATE, "to postpone")
+    assert not result["correct"] and result["tooShort"] and result["score"] == 99
+    assert g.evaluate(PROCRASTINATE, "to postpone things you should do")["correct"]
+
+
+def test_content_words_ignore_filler():
+    assert game.content_words("to take something") == ["take"]
+    assert game.content_words("having courage") == ["having", "courage"]
 
 
 def test_words_in_the_guess_cannot_be_the_answer(g):

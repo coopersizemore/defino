@@ -9,7 +9,7 @@ let state = null;    // persisted progress for this puzzle
 
 // ---------- persistence ----------
 
-const storageKey = (id = puzzle.id) => `defino:v5:${id}`;
+const storageKey = (id = puzzle.id) => `defino:v6:${id}`;
 const MODES = ["easy", "hard"];
 const capitalize = (s) => s[0].toUpperCase() + s.slice(1);
 
@@ -53,26 +53,32 @@ function el(tag, className, ...children) {
 }
 
 const guessCount = (n) => `${n} ${n === 1 ? "guess" : "guesses"}`;
-const posPlural = (pos) => ({ noun: "nouns", verb: "verbs", adjective: "adjectives", adverb: "adverbs" })[pos] || "words";
+const HINT_BELOW = 90;  // past this, the "sounds like" word is more noise than help
 
-/** Rank -> hue: cool blue when far off, through purple, to hot red when nearly there. */
-function rankHue(rank, outOf) {
-  const t = 1 - Math.log(rank) / Math.log(Math.max(outOf, 2));
-  return Math.round(215 + 145 * Math.min(1, Math.max(0, t)));
-}
+/** Closeness (0-100) -> hue: cool blue when far off, through purple, to hot red when nearly there. */
+const scoreHue = (score) => Math.round(215 + 145 * Math.min(1, Math.max(0, score / 100)));
 
-function rankEmoji(entry) {
+function scoreEmoji(entry) {
   if (entry.correct) return "✅";
-  if (entry.rank <= 3) return "🟥";
-  if (entry.rank <= 25) return "🟧";
-  if (entry.rank <= 250) return "🟪";
+  if (entry.score >= 90) return "🟥";
+  if (entry.score >= 70) return "🟧";
+  if (entry.score >= 40) return "🟪";
   return "🟦";
 }
 
-function rankBadge(entry) {
-  const badge = el("span", "rank", `#${entry.rank.toLocaleString()}`);
-  badge.style.setProperty("--h", rankHue(entry.rank, entry.outOf));
+function scoreBadge(entry) {
+  const badge = el("span", "rank", String(entry.score));
+  badge.title = "Closeness to the meaning (100 = correct)";
+  badge.style.setProperty("--h", scoreHue(entry.score));
   return badge;
+}
+
+function verdict(entry) {
+  if (entry.tooShort) return "Close, but that's a synonym. Write it out as a definition.";
+  if (entry.score >= 90) return "Very close. Sharpen it a little.";
+  if (entry.score >= 70) return "Warm: you're near the meaning.";
+  if (entry.score >= 40) return "Lukewarm: something's there, but it's off.";
+  return "Cold: that's a different meaning.";
 }
 
 // ---------- rendering ----------
@@ -84,16 +90,13 @@ function renderFeedback() {
   box.hidden = !last || last.correct || state.status !== "playing";
   if (box.hidden) return;
 
-  const word = el("strong", "word", last.closest.word);
-  box.append(
-    el("p", "verdict", "Not quite: that definition is closest to the word ", word, "."),
-    el("p", "sense", el("em", null, last.closest.word), ` (${puzzle.partOfSpeech}): ${last.closest.definition}`),
-  );
-  const standing = el("p", "standing", el("strong", null, puzzle.word), " ranked ", rankBadge(last),
-    ` of ${last.outOf.toLocaleString()} ${posPlural(puzzle.partOfSpeech)}.`);
-  box.append(standing);
-  if (last.nearby.length) {
-    box.append(el("p", "nearby", "Also close: ", last.nearby.join(", ")));
+  box.append(el("p", "verdict", scoreBadge(last), " ", verdict(last)));
+  if (last.score < HINT_BELOW) {
+    box.append(
+      el("p", "standing", "Your definition sounds more like ", el("strong", "word", last.closest.word), "."),
+      el("p", "sense", el("em", null, last.closest.word), ` (${puzzle.partOfSpeech}): ${last.closest.definition}`),
+    );
+    if (last.nearby.length) box.append(el("p", "nearby", "Also like: ", last.nearby.join(", ")));
   }
 }
 
@@ -102,9 +105,10 @@ function renderHistory() {
   list.replaceChildren(...[...state.history].reverse().map((entry) => {
     const li = el("li", entry.correct ? "correct" : null, el("span", "guess-text", `“${entry.text}”`));
     if (entry.correct) {
-      li.append(el("span", "arrow", "→"), el("span", "match correct", entry.closest.word, " ✓"));
+      li.append(el("span", "arrow", "→"), el("span", "match correct", puzzle.word, " ✓"));
     } else {
-      li.append(el("span", "arrow", "→"), el("span", "match", entry.closest.word), rankBadge(entry));
+      li.append(scoreBadge(entry));
+      if (entry.score < HINT_BELOW) li.append(el("span", "like", `like ${entry.closest.word}`));
     }
     return li;
   }));
@@ -126,9 +130,9 @@ function renderResult() {
     $("result-stats").textContent = `Defined in ${guessCount(n)}.`;
   } else {
     $("result-kicker").textContent = "Here's the definition.";
-    const best = Math.min(...state.history.map((h) => h.rank));
+    const best = Math.max(...state.history.map((h) => h.score));
     $("result-stats").textContent = n
-      ? `Your closest was #${best.toLocaleString()} in ${guessCount(n)}.`
+      ? `Your closest was ${best}/100 in ${guessCount(n)}.`
       : "";
   }
   const other = MODES.find((m) => m !== mode);
@@ -190,7 +194,7 @@ async function submitGuess(e) {
       flash(`You can't use “${puzzle.word}” in its own definition.`);
       return;
     }
-    state.history.push({ text, correct: res.correct, closest: res.closest, nearby: res.nearby, rank: res.rank, outOf: res.outOf });
+    state.history.push({ text, correct: res.correct, score: res.score, tooShort: res.tooShort, closest: res.closest, nearby: res.nearby });
     if (res.correct) {
       state.status = "won";
       state.definition = res.definition;
@@ -232,7 +236,7 @@ async function giveUp() {
 function shareText() {
   const title = kind === "daily" ? `Defino ${capitalize(mode)} #${puzzle.number}` : `Defino ${capitalize(mode)} (practice)`;
   const outcome = state.status === "won" ? guessCount(state.history.length) : "gave up";
-  const trail = state.history.map((h) => (h.correct ? "✅" : `${rankEmoji(h)}#${h.rank}`)).join(" → ");
+  const trail = state.history.map((h) => (h.correct ? "✅" : `${scoreEmoji(h)}${h.score}`)).join(" → ");
   return `${title} · ${puzzle.word} · ${outcome}\n${trail}`;
 }
 

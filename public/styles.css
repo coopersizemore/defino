@@ -271,6 +271,13 @@ main {
 .arrow { color: var(--ink-faint); margin: 0 8px; }
 .match { font-weight: 600; margin-right: 8px; }
 .match.correct { color: var(--correct); }
+.history-list .rank { margin-left: 8px; }
+.like {
+  margin-left: 8px;
+  font-family: var(--sans);
+  font-size: 13px;
+  color: var(--ink-faint);
+}
 
 /* ---------- dialog / toast ---------- */
 

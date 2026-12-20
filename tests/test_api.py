@@ -23,9 +23,9 @@ def test_random_stays_in_mode():
     assert client.get("/api/puzzles/random", params={"mode": "medium"}).status_code == 422
 
 
-def test_guess_names_closest_word():
+def test_good_guess_wins():
     body = client.post("/api/puzzles/easy-0/guess", json={"text": "to take something away from someone by force"}).json()
-    assert body["correct"] and body["closest"]["word"] == "rob"
+    assert body["correct"] and body["score"] == 100 and body["closest"]["word"] != "rob"
 
 
 def test_wrong_guess_hides_definition():
