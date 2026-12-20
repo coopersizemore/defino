@@ -2,7 +2,7 @@
 definition is closest to.
 
 For every common English word in WordNet (plus every puzzle word), embeds up to three of its
-senses as "word: definition" with all-MiniLM-L6-v2, and also embeds the word itself.
+senses as "word: definition" with the model in defino/data/model, and also embeds the word itself.
 
 Puzzle words also get their puzzle definition as an extra sense, since WordNet's top senses
 sometimes miss the everyday meaning.

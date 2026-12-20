@@ -11,6 +11,9 @@ from .reverse import ReverseDictionary
 
 LAUNCH = date(2026, 12, 1)  # puzzle #1; one new puzzle per day after it
 NEARBY = 4                  # how many runner-up words to show
+# A guess counts for the target if it scores within this much of the best word, so a good
+# definition isn't lost to a near-synonym by a hair (vague definitions miss by far more).
+TARGET_MARGIN = 0.03
 
 
 def daily_number(today: date) -> int:
@@ -40,6 +43,8 @@ class Game:
         target = self.dictionary.find(puzzle.word, puzzle.part_of_speech)
         query = self.embedder.embed_query(text)
         scores = self.dictionary.scores(query, puzzle.part_of_speech, used)
+        if scores[target] >= scores.max() - TARGET_MARGIN:
+            scores[target] = np.inf
         order = np.argsort(-scores)
         top = int(order[0])
         closest = self.dictionary.match(top, query)
