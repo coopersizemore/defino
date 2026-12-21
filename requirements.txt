@@ -1,4 +1,6 @@
-fastapi>=0.115
-numpy>=2.0
-onnxruntime>=1.20
-tokenizers>=0.20
+# Pinned to the versions the tests pass with: unpinned, tokenizers 1.0 broke the deploy
+# (it dropped Tokenizer.enable_truncation).
+fastapi==0.165.2
+numpy==2.5.5
+onnxruntime==1.32.0
+tokenizers==0.23.3
