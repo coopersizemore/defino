@@ -135,6 +135,7 @@ main {
   font-size: 13px;
 }
 .link:hover { color: var(--accent); }
+.link:disabled { opacity: 0.5; cursor: default; }
 .link.armed { color: var(--accent); font-weight: 600; }
 
 /* ---------- entry ---------- */
@@ -204,6 +205,26 @@ main {
 }
 
 /* ---------- guess input ---------- */
+
+.hints {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.hints li {
+  padding: 2px 12px;
+  border: 1px dashed var(--rule);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.5);
+  font-size: 15px;
+  font-style: italic;
+  animation: rise 0.3s ease-out;
+}
+.hints li::before { content: "💡 "; font-style: normal; }
+.guess-tools { margin-top: 8px; text-align: right; }
 
 .guess-form {
   margin-top: 26px;

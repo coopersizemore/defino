@@ -61,6 +61,15 @@ def guess(puzzle_id: str, request: GuessRequest) -> dict:
     return GAME.evaluate(find(puzzle_id), request.text.strip())
 
 
+@app.get("/api/puzzles/{puzzle_id}/hints/{number}")
+def hint(puzzle_id: str, number: int) -> dict:
+    """Hint `number` (from 1) of the puzzle's hints, one at a time so the rest stay hidden."""
+    hints = game.hints(find(puzzle_id))
+    if not 1 <= number <= len(hints):
+        raise HTTPException(404, "No such hint")
+    return {"hint": hints[number - 1], "number": number, "total": len(hints)}
+
+
 @app.post("/api/puzzles/{puzzle_id}/reveal")
 def reveal(puzzle_id: str) -> dict:
     p = find(puzzle_id)

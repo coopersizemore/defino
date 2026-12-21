@@ -15,8 +15,6 @@
     <div class="masthead-inner">
       <a class="wordmark" href="/">Defino</a>
       <nav>
-        <button type="button" class="chip" id="daily-btn" hidden>Daily</button>
-        <button type="button" class="chip" id="practice-btn">Practice</button>
         <button type="button" class="chip icon" id="help-btn" aria-label="How to play">?</button>
       </nav>
     </div>
@@ -24,6 +22,10 @@
       <div class="modes" role="group" aria-label="Difficulty">
         <button type="button" class="mode" id="mode-easy" data-mode="easy">Easy</button>
         <button type="button" class="mode" id="mode-hard" data-mode="hard">Hard</button>
+      </div>
+      <div class="modes" role="group" aria-label="Puzzle">
+        <button type="button" class="mode" id="kind-daily">Daily</button>
+        <button type="button" class="mode" id="kind-practice">Practice</button>
       </div>
       <p class="edition" id="edition"></p>
     </div>
@@ -36,6 +38,7 @@
         <span class="pos" id="pos"></span>
       </div>
       <p class="prompt" id="prompt"></p>
+      <ul class="hints" id="hints" aria-live="polite" hidden></ul>
     </article>
 
     <form id="guess-form" class="guess-form" autocomplete="off">
@@ -43,6 +46,9 @@
       <input id="guess-input" type="text" maxlength="200" spellcheck="true" placeholder="Type a definition…">
       <button type="submit" class="primary" id="guess-btn">Guess</button>
     </form>
+    <div class="guess-tools">
+      <button type="button" class="link" id="hint-btn">Need a hint?</button>
+    </div>
 
     <section class="feedback" id="feedback" aria-live="polite" hidden></section>
 
@@ -81,6 +87,9 @@
         <p>“to waste time” → 78, sounds more like <strong>dawdle</strong>.</p>
         <p>“to delay tasks you should be doing” → <strong>procrastinate</strong> ✓</p>
       </div>
+      <p>Stuck? Take a hint: each one reveals a synonym or short gloss of the word. Hints show
+        up in your shared result.</p>
+      <p>Switch to <strong>Practice</strong> for unlimited random puzzles in either difficulty.</p>
       <p>Write an actual definition: a one-word synonym can get close but can't win. You can't use
         the word itself, and the word your definition “sounds like” is never a word you used.</p>
       <button class="primary" value="close">Got it</button>

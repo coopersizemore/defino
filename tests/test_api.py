@@ -37,6 +37,14 @@ def test_blank_guess_is_rejected():
     assert client.post("/api/puzzles/easy-0/guess", json={"text": "   "}).status_code == 422
 
 
+def test_hints_come_one_at_a_time():
+    first = client.get("/api/puzzles/easy-0/hints/1").json()
+    assert first == {"hint": "steal from", "number": 1, "total": 4}
+    assert client.get("/api/puzzles/easy-0/hints/4").json()["hint"] == "burgle"
+    for bad in (0, 5):
+        assert client.get(f"/api/puzzles/easy-0/hints/{bad}").status_code == 404
+
+
 def test_reveal_gives_definition():
     assert client.post("/api/puzzles/easy-0/reveal").json()["definition"] == "to take something away from someone by force"
 

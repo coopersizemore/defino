@@ -13,6 +13,10 @@ dictionary sense that matched, so you can see what to fix:
 
 You can't use the word itself, and a one-word synonym can get close but can't win.
 
+Stuck? Hints reveal the word's synonyms and short glosses one at a time (the fourth column of
+`defino/data/easy.txt` and `hard.txt`; any that contain the word itself are skipped). Practice
+mode serves random puzzles, and stays on when you switch between Easy and Hard.
+
 ## How it works
 
 - Every candidate word's top three WordNet senses (plus, for puzzle words, the puzzle definition)

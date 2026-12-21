@@ -16,9 +16,9 @@ const capitalize = (s) => s[0].toUpperCase() + s.slice(1);
 function loadState() {
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey()));
-    if (saved && Array.isArray(saved.history)) return saved;
+    if (saved && Array.isArray(saved.history)) return { hints: [], hintTotal: null, ...saved };
   } catch { /* fall through */ }
-  return { history: [], status: "playing", definition: null };
+  return { history: [], hints: [], hintTotal: null, status: "playing", definition: null };
 }
 
 function saveState() {
@@ -53,6 +53,7 @@ function el(tag, className, ...children) {
 }
 
 const guessCount = (n) => `${n} ${n === 1 ? "guess" : "guesses"}`;
+const hintCount = (n) => `${n} ${n === 1 ? "hint" : "hints"}`;
 const HINT_BELOW = 90;  // past this, the "sounds like" word is more noise than help
 
 /** Closeness (0-100) -> hue: cool blue when far off, through purple, to hot red when nearly there. */
@@ -116,6 +117,16 @@ function renderHistory() {
   $("guess-count").textContent = state.history.length ? `(${state.history.length})` : "";
 }
 
+function renderHints() {
+  const used = state.hints.length;
+  $("hints").replaceChildren(...state.hints.map((h) => el("li", null, h)));
+  $("hints").hidden = used === 0;
+  const btn = $("hint-btn");
+  const left = state.hintTotal === null ? null : state.hintTotal - used;
+  btn.hidden = state.status !== "playing" || left === 0;
+  btn.textContent = used === 0 ? "Need a hint?" : `Another hint${left ? ` (${left} left)` : ""}`;
+}
+
 function renderResult() {
   const over = state.status !== "playing";
   $("result").hidden = !over;
@@ -127,7 +138,8 @@ function renderResult() {
   const n = state.history.length;
   if (state.status === "won") {
     $("result-kicker").textContent = n <= 2 ? "Brilliant." : n <= 6 ? "Well defined." : "Got there.";
-    $("result-stats").textContent = `Defined in ${guessCount(n)}.`;
+    const hints = state.hints.length ? ` with ${hintCount(state.hints.length)}` : "";
+    $("result-stats").textContent = `Defined in ${guessCount(n)}${hints}.`;
   } else {
     $("result-kicker").textContent = "Here's the definition.";
     const best = Math.max(...state.history.map((h) => h.score));
@@ -138,6 +150,7 @@ function renderResult() {
   const other = MODES.find((m) => m !== mode);
   $("other-btn").hidden = kind !== "daily" || otherDailyDone(other);
   $("other-btn").textContent = `Play today's ${other} puzzle`;
+  $("next-btn").textContent = kind === "practice" ? "Next practice puzzle" : "Play a practice puzzle";
   $("official").replaceChildren(el("strong", null, puzzle.word), " ", el("em", null, puzzle.partOfSpeech), ` ${state.definition}`);
 }
 
@@ -149,7 +162,9 @@ function render() {
     ? `No. ${puzzle.number} · ${new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}`
     : "Practice puzzle";
   for (const m of MODES) $(`mode-${m}`).setAttribute("aria-pressed", String(m === mode));
-  $("daily-btn").hidden = kind === "daily";
+  $("kind-daily").setAttribute("aria-pressed", String(kind === "daily"));
+  $("kind-practice").setAttribute("aria-pressed", String(kind === "practice"));
+  renderHints();
   renderFeedback();
   renderHistory();
   renderResult();
@@ -211,6 +226,23 @@ async function submitGuess(e) {
   }
 }
 
+async function takeHint() {
+  if (state.status !== "playing") return;
+  const btn = $("hint-btn");
+  btn.disabled = true;
+  try {
+    const res = await api(`/${puzzle.id}/hints/${state.hints.length + 1}`);
+    state.hints.push(res.hint);
+    state.hintTotal = res.total;
+    saveState();
+    renderHints();
+  } catch (err) {
+    toast(err.message);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
 async function giveUp() {
   const btn = $("giveup-btn");
   if (!btn.classList.contains("armed")) {
@@ -235,7 +267,8 @@ async function giveUp() {
 
 function shareText() {
   const title = kind === "daily" ? `Defino ${capitalize(mode)} #${puzzle.number}` : `Defino ${capitalize(mode)} (practice)`;
-  const outcome = state.status === "won" ? guessCount(state.history.length) : "gave up";
+  let outcome = state.status === "won" ? guessCount(state.history.length) : "gave up";
+  if (state.hints.length) outcome += ` · 💡${state.hints.length}`;
   const trail = state.history.map((h) => (h.correct ? "✅" : `${scoreEmoji(h)}${h.score}`)).join(" → ");
   return `${title} · ${puzzle.word} · ${outcome}\n${trail}`;
 }
@@ -249,9 +282,11 @@ async function share() {
   }
 }
 
-async function goPractice() {
+/** A random practice puzzle in the given difficulty (by default the current one). */
+async function goPractice(m = mode) {
   try {
-    const next = await api(`/random?mode=${mode}&exclude=${puzzle?.id ?? ""}`);
+    localStorage.setItem("defino:mode", m);
+    const next = await api(`/random?mode=${m}&exclude=${puzzle?.id ?? ""}`);
     location.search = `?p=${next.id}`;
   } catch (err) {
     toast(err.message);
@@ -289,12 +324,16 @@ async function init() {
   $("guess-input").addEventListener("keydown", onGuessKeydown);
   $("giveup-btn").addEventListener("click", giveUp);
   $("share-btn").addEventListener("click", share);
-  $("next-btn").addEventListener("click", goPractice);
-  $("practice-btn").addEventListener("click", goPractice);
-  $("daily-btn").addEventListener("click", () => goDaily(mode));
+  $("next-btn").addEventListener("click", () => goPractice());
+  $("hint-btn").addEventListener("click", takeHint);
+  $("kind-daily").addEventListener("click", () => { if (kind !== "daily") goDaily(mode); });
+  $("kind-practice").addEventListener("click", () => { if (kind !== "practice") goPractice(); });
+  // Switching difficulty keeps you in the same kind of puzzle: daily stays daily, practice practice.
   for (const m of MODES) {
     $(`mode-${m}`).addEventListener("click", () => {
-      if (m !== mode || kind !== "daily") goDaily(m);
+      if (m === mode) return;
+      if (kind === "practice") goPractice(m);
+      else goDaily(m);
     });
   }
   $("other-btn").addEventListener("click", () => goDaily(MODES.find((m) => m !== mode)));

@@ -109,3 +109,15 @@ def test_each_mode_has_its_own_puzzles():
 def test_every_puzzle_word_is_in_the_dictionary(dictionary):
     for p in all_puzzles():
         assert dictionary.find(p.word, p.part_of_speech) is not None, f"{p.word} ({p.part_of_speech})"
+
+
+def test_every_puzzle_has_a_hint_without_its_word():
+    for p in all_puzzles():
+        hs = game.hints(p)
+        assert hs, f"{p.id} {p.word} has no usable hint"
+        assert all(stem(p.word) not in word_stems(h) for h in hs)
+
+
+def test_hints_that_use_the_word_are_dropped():
+    lie = Puzzle("t", "easy", "lie", "verb", "x", ("tell a lie", "fib"))
+    assert game.hints(lie) == ["fib"]

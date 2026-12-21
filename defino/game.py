@@ -39,6 +39,13 @@ def pick_random(puzzles: list[Puzzle], exclude: str | None = None) -> Puzzle:
     return random.choice([p for p in puzzles if p.id != exclude] or puzzles)
 
 
+def hints(puzzle: Puzzle) -> list[str]:
+    """The puzzle's synonyms and short glosses, revealed one at a time; any that contain the word
+    itself ("tell a lie" for lie) are left out."""
+    target = stem(puzzle.word)
+    return [h for h in puzzle.synonyms if target not in word_stems(h)]
+
+
 def closeness(similarity: float) -> int:
     """Similarity on a 0-100 scale, where 100 is the winning threshold."""
     return int(np.clip(np.floor(100 * (similarity - FLOOR) / (WIN - FLOOR)), 0, 100))
